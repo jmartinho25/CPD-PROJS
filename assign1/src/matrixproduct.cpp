@@ -239,45 +239,60 @@ int main (int argc, char *argv[])
 
 	op=1;
 	do {
-		cout << endl << "1. Multiplication" << endl;
-		cout << "2. Line Multiplication" << endl;
-		cout << "3. Block Multiplication" << endl;
-		cout << "Selection?: ";
-		cin >>op;
-		if (op == 0)
-			break;
-		printf("Dimensions: lins=cols ? ");
-   		cin >> lin;
-   		col = lin;
+		int minSize, maxSize, incrementSize;
+		cout << "Enter minimum matrix size: ";
+		cin >> minSize;
+		cout << "Enter maximum matrix size: ";
+		cin >> maxSize;
+		cout << "Enter increment size: ";
+		cin >> incrementSize;
 
+		for (int size = minSize; size <= maxSize; size += incrementSize) {
+			cout << "Matrix size: " << size << "x" << size << endl;
+			// Start counting
+			ret = PAPI_start(EventSet);
+			if (ret != PAPI_OK) cout << "ERROR: Start PAPI" << endl;
+			OnMult(size, size);
+			ret = PAPI_stop(EventSet, values);
+			if (ret != PAPI_OK) cout << "ERROR: Stop PAPI" << endl;
+			printf("L1 DCM: %lld \n",values[0]);
+			printf("L2 DCM: %lld \n",values[1]);
+			ret = PAPI_reset( EventSet );
+			if ( ret != PAPI_OK )
+				std::cout << "FAIL reset" << endl; 
 
-		// Start counting
-		ret = PAPI_start(EventSet);
-		if (ret != PAPI_OK) cout << "ERROR: Start PAPI" << endl;
+			// Start counting
+			ret = PAPI_start(EventSet);
+			if (ret != PAPI_OK) cout << "ERROR: Start PAPI" << endl;
+			OnMultLine(size, size);
+			ret = PAPI_stop(EventSet, values);
+			if (ret != PAPI_OK) cout << "ERROR: Stop PAPI" << endl;
+			printf("L1 DCM: %lld \n",values[0]);
+			printf("L2 DCM: %lld \n",values[1]);
+			ret = PAPI_reset( EventSet );
+			if ( ret != PAPI_OK )
+				std::cout << "FAIL reset" << endl; 
 
-		switch (op){
-			case 1: 
-				OnMult(lin, col);
-				break;
-			case 2:
-				OnMultLine(lin, col);  
-				break;
-			case 3:
-				cout << "Block Size? ";
-				cin >> blockSize;
-				OnMultBlock(lin, col, blockSize);  
-				break;
+			int blockSizes[] = {128, 256, 512}; // Example block sizes
+			for (int bs : blockSizes) {
+				cout << "Block size: " << bs << endl;
+				// Start counting
+				ret = PAPI_start(EventSet);
+				if (ret != PAPI_OK) cout << "ERROR: Start PAPI" << endl;
+				OnMultBlock(size, size, bs);
+				ret = PAPI_stop(EventSet, values);
+				if (ret != PAPI_OK) cout << "ERROR: Stop PAPI" << endl;
+				printf("L1 DCM: %lld \n",values[0]);
+				printf("L2 DCM: %lld \n",values[1]);
 
+				ret = PAPI_reset( EventSet );
+				if ( ret != PAPI_OK )
+					std::cout << "FAIL reset" << endl; 
+			}
+			cout << "Enter 0 to exit or any other number to continue: ";
+			cin >> op;
 		}
 
-  		ret = PAPI_stop(EventSet, values);
-  		if (ret != PAPI_OK) cout << "ERROR: Stop PAPI" << endl;
-  		printf("L1 DCM: %lld \n",values[0]);
-  		printf("L2 DCM: %lld \n",values[1]);
-
-		ret = PAPI_reset( EventSet );
-		if ( ret != PAPI_OK )
-			std::cout << "FAIL reset" << endl; 
 
 
 
@@ -295,4 +310,17 @@ int main (int argc, char *argv[])
 	if ( ret != PAPI_OK )
 		std::cout << "FAIL destroy" << endl;
 
+}
+
+void increment(int minSize, int maxSize, int incrementSize) {
+	for (int size = minSize; size <= maxSize; size += incrementSize) {
+		cout << "Matrix size: " << size << "x" << size << endl;
+		OnMult(size, size);
+		OnMultLine(size, size);
+		int blockSizes[] = {128, 256, 512}; // Example block sizes
+		for (int bs : blockSizes) {
+			cout << "Block size: " << bs << endl;
+			OnMultBlock(size, size, bs);
+		}
+	}
 }
