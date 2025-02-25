@@ -14,13 +14,8 @@ using namespace std;
 
 #define SYSTEMTIME clock_t
 
-// Generate a filename based on operation type and matrix size
-string generateFilename(const string& outputDir, const string& opType, int matrixSize, int blockSize = 0) {
-	string filename = outputDir + "/" + opType + "_" + to_string(matrixSize);
-	if (blockSize > 0) {
-		filename += "_block" + to_string(blockSize);
-	}
-	filename += ".txt";
+string generateFilename(const string& outputDir, const string& opType) {
+	string filename = outputDir + "/" + opType + ".txt";
 	return filename;
 }
 
@@ -112,13 +107,13 @@ string OnMult(int m_ar, int m_br)
 		}
 	}
 
-
     Time2 = clock();
 	sprintf(st, "Time: %3.3f seconds\n", (double)(Time2 - Time1) / CLOCKS_PER_SEC);
 	cout << st;
 	output << st;
 
 	cout << "Result matrix: " << endl;
+	output << "Result matrix: " << endl;
 	for(i=0; i<1; i++)
 	{	for(j=0; j<min(10,m_br); j++) {
 			cout << phc[j] << " ";
@@ -338,16 +333,19 @@ int main (int argc, char *argv[])
 		switch (op) {
 		case 1:
 			opType = "mult";
+			outputContent << "Matrix Size: " << lin << " x " << col << "\n";
 			resultOutput = OnMult(lin, col);
 			break;
 		case 2:
 			opType = "line_mult";
+			outputContent << "Matrix Size: " << lin << " x " << col << "\n";
 			resultOutput = OnMultLine(lin, col);
 			break;
 		case 3:
 			cout << "Block Size? ";
 			cin >> blockSize;
 			opType = "block_mult";
+			outputContent << "Matrix Size: " << lin << " x " << col << "\nBlock Size: " << blockSize << "\n";
 			resultOutput = OnMultBlock(lin, col, blockSize);
 			break;
 		}
@@ -363,13 +361,9 @@ int main (int argc, char *argv[])
 		outputContent << resultOutput;
 		outputContent << "L1 DCM: " << values[0] << "\n";
 		outputContent << "L2 DCM: " << values[1] << "\n";
+		outputContent << "\n";
 
-		string filename;
-		if (op == 3) {
-			filename = generateFilename(outputDir, opType, lin, blockSize);
-		} else {
-			filename = generateFilename(outputDir, opType, lin);
-		}
+		string filename = generateFilename(outputDir, opType);
 
 		if (writeToFile(filename, outputContent.str(), true)) {
 			cout << "Results written to " << filename << endl;
