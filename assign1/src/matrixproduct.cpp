@@ -4,25 +4,91 @@
 #include <time.h>
 #include <cstdlib>
 #include <papi.h>
+#include <string>
+#include <filesystem>
+#include <system_error>
+#include <fstream>
 
 using namespace std;
 
 #define SYSTEMTIME clock_t
 
- 
-void OnMult(int m_ar, int m_br) 
+// Generate a filename based on operation type and matrix size
+string generateFilename(const string& outputDir, const string& opType, int matrixSize, int blockSize = 0) {
+	string filename = outputDir + "/" + opType + "_" + to_string(matrixSize);
+	if (blockSize > 0) {
+		filename += "_block" + to_string(blockSize);
+	}
+	filename += ".txt";
+	return filename;
+}
+
+bool writeToFile(const string& filename, const string& content, bool append = false) {
+	try {
+		ofstream file;
+		if (append) {
+			file.open(filename, ios::app);
+		} else {
+			file.open(filename, ios::out);
+		}
+        
+		if (!file.is_open()) {
+			cerr << "Failed to open file '" << filename << "'" << endl;
+			return false;
+		}
+        
+		file << content;
+        
+		if (file.fail()) {
+			cerr << "Error writing to file '" << filename << "'" << endl;
+			file.close();
+			return false;
+		}
+        
+		file.close();
+		return true;
+	} catch (const exception& e) {
+		cerr << "Exception while writing to file: " << e.what() << endl;
+		return false;
+	}
+}
+
+bool createFolder(const string& folderName) {
+	try {
+		filesystem::path dir(folderName);
+
+		if (filesystem::exists(dir)) {
+			cout << "Folder '" << folderName << "' already exists." << endl;
+			return false;
+		}
+
+		if (filesystem::create_directory(dir)) {
+			cout << "Folder '" << folderName << "' created successfully." << endl;
+			return true;
+		} else {
+			cout << "Failed to create folder '" << folderName << "'." << endl;
+			return false;
+		}
+	} catch (const filesystem::filesystem_error& e) {
+		cerr << "Error creating folder: " << e.what() << endl;
+		return false;
+	}
+}
+
+
+void OnMult(int m_ar, int m_br)
 {
-	
+
 	SYSTEMTIME Time1, Time2;
-	
+
 	char st[100];
 	double temp;
 	int i, j, k;
 
 	double *pha, *phb, *phc;
-	
 
-		
+
+
     pha = (double *)malloc((m_ar * m_ar) * sizeof(double));
 	phb = (double *)malloc((m_ar * m_ar) * sizeof(double));
 	phc = (double *)malloc((m_ar * m_ar) * sizeof(double));
@@ -45,7 +111,7 @@ void OnMult(int m_ar, int m_br)
 	{	for( j=0; j<m_br; j++)
 		{	temp = 0;
 			for( k=0; k<m_ar; k++)
-			{	
+			{
 				temp += pha[i*m_ar+k] * phb[k*m_br+j];
 			}
 			phc[i*m_ar+j]=temp;
@@ -107,7 +173,7 @@ void OnMultLine(int m_ar, int m_br)
 			for (k = 0; k < m_ar; k++)
 			{
 				phc[i * m_ar + j] += pha[i * m_ar + k] * phb[k * m_br + j];
-			}			
+			}
 		}
 	}
 
@@ -157,7 +223,7 @@ void OnMultBlock(int m_ar, int m_br, int bkSize)
 			phc[i * m_ar + j] = (double)0.0;
 
 	Time1 = clock();
-	
+
 	// Block multiplication
 	for (ii = 0; ii < m_ar; ii += bkSize)
 		for (jj = 0; jj < m_br; jj += bkSize)
@@ -202,7 +268,7 @@ void init_papi() {
   }
   if (retval < 0) handle_error(retval);
 
-  std::cout << "PAPI Version Number: MAJOR: " << PAPI_VERSION_MAJOR(retval)
+  cout << "PAPI Version Number: MAJOR: " << PAPI_VERSION_MAJOR(retval)
             << " MINOR: " << PAPI_VERSION_MINOR(retval)
             << " REVISION: " << PAPI_VERSION_REVISION(retval) << "\n";
 }
@@ -214,15 +280,15 @@ int main (int argc, char *argv[])
 	char c;
 	int lin, col, blockSize;
 	int op;
-	
+
 	int EventSet = PAPI_NULL;
   	long long values[2];
   	int ret;
-	
+
 
 	ret = PAPI_library_init( PAPI_VER_CURRENT );
 	if ( ret != PAPI_VER_CURRENT )
-		std::cout << "FAIL" << endl;
+		cout << "FAIL" << endl;
 
 
 	ret = PAPI_create_eventset(&EventSet);
@@ -256,16 +322,16 @@ int main (int argc, char *argv[])
 		if (ret != PAPI_OK) cout << "ERROR: Start PAPI" << endl;
 
 		switch (op){
-			case 1: 
+			case 1:
 				OnMult(lin, col);
 				break;
 			case 2:
-				OnMultLine(lin, col);  
+				OnMultLine(lin, col);
 				break;
 			case 3:
 				cout << "Block Size? ";
 				cin >> blockSize;
-				OnMultBlock(lin, col, blockSize);  
+				OnMultBlock(lin, col, blockSize);
 				break;
 
 		}
@@ -277,7 +343,7 @@ int main (int argc, char *argv[])
 
 		ret = PAPI_reset( EventSet );
 		if ( ret != PAPI_OK )
-			std::cout << "FAIL reset" << endl; 
+			cout << "FAIL reset" << endl;
 
 
 
@@ -285,14 +351,14 @@ int main (int argc, char *argv[])
 
 	ret = PAPI_remove_event( EventSet, PAPI_L1_DCM );
 	if ( ret != PAPI_OK )
-		std::cout << "FAIL remove event" << endl; 
+		cout << "FAIL remove event" << endl;
 
 	ret = PAPI_remove_event( EventSet, PAPI_L2_DCM );
 	if ( ret != PAPI_OK )
-		std::cout << "FAIL remove event" << endl; 
+		cout << "FAIL remove event" << endl;
 
 	ret = PAPI_destroy_eventset( &EventSet );
 	if ( ret != PAPI_OK )
-		std::cout << "FAIL destroy" << endl;
+		cout << "FAIL destroy" << endl;
 
 }
