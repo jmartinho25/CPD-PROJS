@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <system_error>
 #include <fstream>
+#include <sstream>
 
 using namespace std;
 
@@ -31,20 +32,20 @@ bool writeToFile(const string& filename, const string& content, bool append = fa
 		} else {
 			file.open(filename, ios::out);
 		}
-        
+
 		if (!file.is_open()) {
 			cerr << "Failed to open file '" << filename << "'" << endl;
 			return false;
 		}
-        
+
 		file << content;
-        
+
 		if (file.fail()) {
 			cerr << "Error writing to file '" << filename << "'" << endl;
 			file.close();
 			return false;
 		}
-        
+
 		file.close();
 		return true;
 	} catch (const exception& e) {
@@ -59,7 +60,7 @@ bool createFolder(const string& folderName) {
 
 		if (filesystem::exists(dir)) {
 			cout << "Folder '" << folderName << "' already exists." << endl;
-			return false;
+			return true;
 		}
 
 		if (filesystem::create_directory(dir)) {
@@ -75,10 +76,9 @@ bool createFolder(const string& folderName) {
 	}
 }
 
-
-void OnMult(int m_ar, int m_br)
+string OnMult(int m_ar, int m_br)
 {
-
+	stringstream output;
 	SYSTEMTIME Time1, Time2;
 
 	char st[100];
@@ -86,8 +86,6 @@ void OnMult(int m_ar, int m_br)
 	int i, j, k;
 
 	double *pha, *phb, *phc;
-
-
 
     pha = (double *)malloc((m_ar * m_ar) * sizeof(double));
 	phb = (double *)malloc((m_ar * m_ar) * sizeof(double));
@@ -97,13 +95,9 @@ void OnMult(int m_ar, int m_br)
 		for(j=0; j<m_ar; j++)
 			pha[i*m_ar + j] = (double)1.0;
 
-
-
 	for(i=0; i<m_br; i++)
 		for(j=0; j<m_br; j++)
 			phb[i*m_br + j] = (double)(i+1);
-
-
 
     Time1 = clock();
 
@@ -122,24 +116,27 @@ void OnMult(int m_ar, int m_br)
     Time2 = clock();
 	sprintf(st, "Time: %3.3f seconds\n", (double)(Time2 - Time1) / CLOCKS_PER_SEC);
 	cout << st;
+	output << st;
 
-	// display 10 elements of the result matrix to verify correctness
 	cout << "Result matrix: " << endl;
 	for(i=0; i<1; i++)
-	{	for(j=0; j<min(10,m_br); j++)
+	{	for(j=0; j<min(10,m_br); j++) {
 			cout << phc[j] << " ";
+			output << phc[j] << " ";
+		}
 	}
 	cout << endl;
+	output << endl;
 
     free(pha);
     free(phb);
     free(phc);
+
+	return output.str();
 }
 
-// line x line matriz multiplication
-void OnMultLine(int m_ar, int m_br)
-{
-
+string OnMultLine(int m_ar, int m_br){
+	stringstream output;
 	SYSTEMTIME Time1, Time2;
 
 	char st[100];
@@ -180,24 +177,31 @@ void OnMultLine(int m_ar, int m_br)
 	Time2 = clock();
 	sprintf(st, "Time: %3.3f seconds\n", (double)(Time2 - Time1) / CLOCKS_PER_SEC);
 	cout << st;
+	output << st;
 
 	// display 10 elements of the result matrix to verify correctness
 	cout << "Result matrix: " << endl;
+	output << "Result matrix: " << endl;
+
 	for (i = 0; i < 1; i++)
 	{
-		for (j = 0; j < min(10, m_br); j++)
+		for (j = 0; j < min(10, m_br); j++) {
 			cout << phc[j] << " ";
+			output << phc[j] << " ";
+		}
 	}
 	cout << endl;
+	output << endl;
 
 	free(pha);
 	free(phb);
 	free(phc);
+
+	return output.str();
 }
 
-// block x block matriz multiplication
-void OnMultBlock(int m_ar, int m_br, int bkSize)
-{
+string OnMultBlock(int m_ar, int m_br, int bkSize){
+	stringstream output;
 	SYSTEMTIME Time1, Time2;
 
 	char st[100];
@@ -237,22 +241,28 @@ void OnMultBlock(int m_ar, int m_br, int bkSize)
 	Time2 = clock();
 	sprintf(st, "Time: %3.3f seconds\n", (double)(Time2 - Time1) / CLOCKS_PER_SEC);
 	cout << st;
+	output << st;
 
 	// display 10 elements of the result matrix to verify correctness
 	cout << "Result matrix: " << endl;
+	output << "Result matrix: " << endl;
+
 	for (i = 0; i < 1; i++)
 	{
-		for (j = 0; j < min(10, m_br); j++)
+		for (j = 0; j < min(10, m_br); j++) {
 			cout << phc[j] << " ";
+			output << phc[j] << " ";
+		}
 	}
 	cout << endl;
+	output << endl;
 
 	free(pha);
 	free(phb);
 	free(phc);
+
+	return output.str();
 }
-
-
 
 void handle_error (int retval)
 {
@@ -273,92 +283,117 @@ void init_papi() {
             << " REVISION: " << PAPI_VERSION_REVISION(retval) << "\n";
 }
 
-
 int main (int argc, char *argv[])
 {
-
 	char c;
 	int lin, col, blockSize;
 	int op;
+	string outputDir = "assign1/output";
+	string resultOutput;
 
 	int EventSet = PAPI_NULL;
   	long long values[2];
   	int ret;
 
+	// Create output directory
+	if (!createFolder(outputDir)) {
+		cerr << "Failed to create output directory. Using current directory instead." << endl;
+		return 1;
+	}
 
-	ret = PAPI_library_init( PAPI_VER_CURRENT );
-	if ( ret != PAPI_VER_CURRENT )
+	ret = PAPI_library_init(PAPI_VER_CURRENT);
+	if (ret != PAPI_VER_CURRENT)
 		cout << "FAIL" << endl;
 
-
 	ret = PAPI_create_eventset(&EventSet);
-		if (ret != PAPI_OK) cout << "ERROR: create eventset" << endl;
+	if (ret != PAPI_OK) cout << "ERROR: create eventset" << endl;
 
-
-	ret = PAPI_add_event(EventSet,PAPI_L1_DCM );
+	ret = PAPI_add_event(EventSet, PAPI_L1_DCM);
 	if (ret != PAPI_OK) cout << "ERROR: PAPI_L1_DCM" << endl;
 
-
-	ret = PAPI_add_event(EventSet,PAPI_L2_DCM);
+	ret = PAPI_add_event(EventSet, PAPI_L2_DCM);
 	if (ret != PAPI_OK) cout << "ERROR: PAPI_L2_DCM" << endl;
 
-
-	op=1;
+	op = 1;
 	do {
 		cout << endl << "1. Multiplication" << endl;
 		cout << "2. Line Multiplication" << endl;
 		cout << "3. Block Multiplication" << endl;
 		cout << "Selection?: ";
-		cin >>op;
+		cin >> op;
 		if (op == 0)
 			break;
 		printf("Dimensions: lins=cols ? ");
-   		cin >> lin;
-   		col = lin;
+		cin >> lin;
+		col = lin;
 
+		stringstream outputContent;
+		string opType;
 
 		// Start counting
 		ret = PAPI_start(EventSet);
 		if (ret != PAPI_OK) cout << "ERROR: Start PAPI" << endl;
 
-		switch (op){
-			case 1:
-				OnMult(lin, col);
-				break;
-			case 2:
-				OnMultLine(lin, col);
-				break;
-			case 3:
-				cout << "Block Size? ";
-				cin >> blockSize;
-				OnMultBlock(lin, col, blockSize);
-				break;
-
+		// Execute the selected operation and capture its output
+		switch (op) {
+		case 1:
+			opType = "mult";
+			resultOutput = OnMult(lin, col);
+			break;
+		case 2:
+			opType = "line_mult";
+			resultOutput = OnMultLine(lin, col);
+			break;
+		case 3:
+			cout << "Block Size? ";
+			cin >> blockSize;
+			opType = "block_mult";
+			resultOutput = OnMultBlock(lin, col, blockSize);
+			break;
 		}
 
-  		ret = PAPI_stop(EventSet, values);
-  		if (ret != PAPI_OK) cout << "ERROR: Stop PAPI" << endl;
-  		printf("L1 DCM: %lld \n",values[0]);
-  		printf("L2 DCM: %lld \n",values[1]);
+		ret = PAPI_stop(EventSet, values);
+		if (ret != PAPI_OK) cout << "ERROR: Stop PAPI" << endl;
 
-		ret = PAPI_reset( EventSet );
-		if ( ret != PAPI_OK )
+		// Print PAPI metrics to console
+		printf("L1 DCM: %lld \n", values[0]);
+		printf("L2 DCM: %lld \n", values[1]);
+
+		// Add PAPI metrics to the output content
+		outputContent << resultOutput;
+		outputContent << "L1 DCM: " << values[0] << "\n";
+		outputContent << "L2 DCM: " << values[1] << "\n";
+
+		string filename;
+		if (op == 3) {
+			filename = generateFilename(outputDir, opType, lin, blockSize);
+		} else {
+			filename = generateFilename(outputDir, opType, lin);
+		}
+
+		if (writeToFile(filename, outputContent.str(), true)) {
+			cout << "Results written to " << filename << endl;
+		} else {
+			cout << "Failed to write results to file" << endl;
+		}
+
+		ret = PAPI_reset(EventSet);
+		if (ret != PAPI_OK)
 			cout << "FAIL reset" << endl;
 
+	} while (op != 0);
 
-
-	}while (op != 0);
-
-	ret = PAPI_remove_event( EventSet, PAPI_L1_DCM );
-	if ( ret != PAPI_OK )
+	ret = PAPI_remove_event(EventSet, PAPI_L1_DCM);
+	if (ret != PAPI_OK)
 		cout << "FAIL remove event" << endl;
 
-	ret = PAPI_remove_event( EventSet, PAPI_L2_DCM );
-	if ( ret != PAPI_OK )
+	ret = PAPI_remove_event(EventSet, PAPI_L2_DCM);
+	if (ret != PAPI_OK)
 		cout << "FAIL remove event" << endl;
 
-	ret = PAPI_destroy_eventset( &EventSet );
-	if ( ret != PAPI_OK )
+	ret = PAPI_destroy_eventset(&EventSet);
+	if (ret != PAPI_OK)
 		cout << "FAIL destroy" << endl;
 
+	return 0;
 }
