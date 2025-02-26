@@ -1,8 +1,4 @@
 .DS_Store
-/.idea/.gitignore
-/.idea/editor.xml
-/.idea/g10.iml
-/.idea/modules.xml
-/.idea/vcs.xml
+/.idea/*
 /fileout
 /assign1/output/*
