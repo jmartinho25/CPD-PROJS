@@ -10,6 +10,9 @@ TARGET = matrixproduct
 
 # List of matrix sizes
 SIZES = 600 1000 1400 1800 2200 2600 3000
+
+LARGE_SIZES = 4096 6144 8192 10240
+
 # Block sizes for block multiplication
 BLOCK_SIZES = 128 256 512
 
@@ -39,12 +42,16 @@ run_line: $(BUILD_DIR)/$(TARGET)
 		echo "Matrix size: $$size x $$size"; \
 		$(BUILD_DIR)/$(TARGET) 2 $$size; \
 	done
+	@for size in $(LARGE_SIZES); do \
+    		echo "Matrix size: $$size x $$size"; \
+    		$(BUILD_DIR)/$(TARGET) 2 $$size; \
+    	done
 	@echo "All line multiplication tests completed. Results saved in $(OUTPUT_DIR)/line_mult.txt"
 
 # Run block multiplication for all matrix sizes and block sizes
 run_block: $(BUILD_DIR)/$(TARGET)
 	@echo "Running block multiplication evaluation"
-	@for size in $(SIZES); do \
+	@for size in $(LARGE_SIZES); do \
 		for block in $(BLOCK_SIZES); do \
 			echo "Matrix size: $$size x $$size, Block size: $$block"; \
 			$(BUILD_DIR)/$(TARGET) 3 $$size $$block; \
