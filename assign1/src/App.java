@@ -1,8 +1,40 @@
 import java.util.Scanner;
 
 public class App {
-    
     public static void main(String[] args) {
+        // Check if command-line arguments are provided
+        if (args.length >= 2) {
+            int op = Integer.parseInt(args[0]);
+            int size = Integer.parseInt(args[1]);
+            int blockSize = 0;
+
+            if (op == 3 && args.length >= 3) {
+                blockSize = Integer.parseInt(args[2]);
+            }
+
+            runTest(op, size, blockSize);
+        } else {
+            runInteractive();
+        }
+    }
+
+    private static void runTest(int op, int size, int blockSize) {
+        switch (op) {
+            case 1:
+                onMult(size, size);
+                break;
+            case 2:
+                onMultLine(size, size);
+                break;
+            case 3:
+                onMultBlock(size, size, blockSize);
+                break;
+            default:
+                System.out.println("Invalid operation type");
+        }
+    }
+
+    private static void runInteractive() {
         Scanner scanner = new Scanner(System.in);
         int op = 1;
         
