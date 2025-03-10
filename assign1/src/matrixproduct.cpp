@@ -9,6 +9,8 @@
 #include <system_error>
 #include <fstream>
 #include <sstream>
+#include <omp.h>
+
 
 using namespace std;
 
@@ -252,6 +254,129 @@ string OnMultBlock(int m_ar, int m_br, int bkSize) {
     return output.str();
 }
 
+string OnMultLineParallel1(int m_ar, int m_br){
+    stringstream output;
+    SYSTEMTIME Time1, Time2;
+
+    char st[100];
+    double temp;
+    int i, j, k;
+
+    double *pha, *phb, *phc;
+
+    pha = (double *) malloc((m_ar * m_ar) * sizeof(double));
+    phb = (double *) malloc((m_ar * m_ar) * sizeof(double));
+    phc = (double *) malloc((m_ar * m_ar) * sizeof(double));
+
+    for (i = 0; i < m_ar; i++)
+        for (j = 0; j < m_ar; j++)
+            pha[i * m_ar + j] = (double) 1.0;
+
+    for (i = 0; i < m_br; i++)
+        for (j = 0; j < m_br; j++)
+            phb[i * m_br + j] = (double) (i + 1);
+
+    for (i = 0; i < m_ar; i++)
+        for (j = 0; j < m_ar; j++)
+            phc[i * m_ar + j] = (double) 0.0;
+
+    Time1 = clock();
+
+    #pragma omp parallel for
+    for (i = 0; i < m_ar; i++) {
+        for (k = 0; k < m_ar; k++) {
+            for (j = 0; j < m_br; j++) {
+                phc[i * m_ar + j] += pha[i * m_ar + k] * phb[k * m_br + j];
+            }
+        }
+    }
+
+    Time2 = clock();
+    sprintf(st, "Time: %3.3f seconds\n", (double) (Time2 - Time1) / CLOCKS_PER_SEC);
+
+    cout << "Result matrix: " << endl;
+    output << "Result matrix: " << endl;
+
+    for (i = 0; i < 1; i++) {
+        for (j = 0; j < min(10, m_br); j++) {
+            cout << phc[j] << " ";
+            output << phc[j] << " ";
+        }
+    }
+    cout << endl;
+    output << endl;
+
+    free(pha);
+    free(phb);
+    free(phc);
+
+    return output.str();
+}
+
+string OnMultLineParallel2(int m_ar, int m_br){
+    stringstream output;
+    SYSTEMTIME Time1, Time2;
+
+    char st[100];
+    double temp;
+    int i, j, k;
+
+    double *pha, *phb, *phc;
+
+    pha = (double *) malloc((m_ar * m_ar) * sizeof(double));
+    phb = (double *) malloc((m_ar * m_ar) * sizeof(double));
+    phc = (double *) malloc((m_ar * m_ar) * sizeof(double));
+
+    for (i = 0; i < m_ar; i++)
+        for (j = 0; j < m_ar; j++)
+            pha[i * m_ar + j] = (double) 1.0;
+
+    for (i = 0; i < m_br; i++)
+        for (j = 0; j < m_br; j++)
+            phb[i * m_br + j] = (double) (i + 1);
+
+    for (i = 0; i < m_ar; i++)
+        for (j = 0; j < m_ar; j++)
+            phc[i * m_ar + j] = (double) 0.0;
+
+    Time1 = clock();
+
+    #pragma omp parallel 
+    {
+        for(i=0; i<m_ar; i++){
+            for(k=0; k<m_ar; k++){
+                #pragma omp for
+                for(j=0; j<m_br; j++){
+                    phc[i*m_ar+j] += pha[i*m_ar+k] * phb[k*m_br+j];
+                }
+            }
+        }
+    }
+
+    Time2 = clock();
+    sprintf(st, "Time: %3.3f seconds\n", (double) (Time2 - Time1) / CLOCKS_PER_SEC);
+    cout << st;
+    output << st;
+
+    cout << "Result matrix: " << endl;
+    output << "Result matrix: " << endl;
+
+    for (i = 0; i < 1; i++) {
+        for (j = 0; j < min(10, m_br); j++) {
+            cout << phc[j] << " ";
+            output << phc[j] << " ";
+        }
+    }
+    cout << endl;
+    output << endl;
+
+    free(pha);
+    free(phb);
+    free(phc);
+
+    return output.str();
+}
+
 void handle_error(int retval) {
     printf("PAPI error %d: %s\n", retval, PAPI_strerror(retval));
     exit(1);
@@ -365,6 +490,16 @@ int main(int argc, char *argv[]) {
                 outputContent << "Matrix Size: " << lin << " x " << col << "\nBlock Size: " << blockSize << "\n";
                 resultOutput = OnMultBlock(lin, col, blockSize);
                 break;
+            case 4:
+                opType = "line_mult_parallel1";
+                outputContent << "Matrix Size: " << lin << " x " << col << "\n";
+                resultOutput = OnMultLineParallel1(lin, col);
+                break;
+            case 5:
+                opType = "line_mult_parallel2";
+                outputContent << "Matrix Size: " << lin << " x " << col << "\n";
+                resultOutput = OnMultLineParallel2(lin, col);
+                break;
         }
 
         ret = PAPI_stop(EventSet, values);
@@ -391,6 +526,8 @@ int main(int argc, char *argv[]) {
             cout << endl << "1. Multiplication" << endl;
             cout << "2. Line Multiplication" << endl;
             cout << "3. Block Multiplication" << endl;
+            cout << "4. Line Multiplication Parallel 1" << endl;
+            cout << "5. Line Multiplication Parallel 2" << endl;
             cout << "Selection?: ";
             cin >> op;
             if (op == 0)
@@ -421,6 +558,16 @@ int main(int argc, char *argv[]) {
                     opType = "block_mult";
                     outputContent << "Matrix Size: " << lin << " x " << col << "\nBlock Size: " << blockSize << "\n";
                     resultOutput = OnMultBlock(lin, col, blockSize);
+                    break;
+                case 4:
+                    opType = "line_mult_parallel1";
+                    outputContent << "Matrix Size: " << lin << " x " << col << "\n";
+                    resultOutput = OnMultLineParallel1(lin, col);
+                    break;
+                case 5:
+                    opType = "line_mult_parallel2";
+                    outputContent << "Matrix Size: " << lin << " x " << col << "\n";
+                    resultOutput = OnMultLineParallel2(lin, col);
                     break;
             }
 
@@ -459,3 +606,5 @@ int main(int argc, char *argv[]) {
 
     return 0;
 }
+
+
