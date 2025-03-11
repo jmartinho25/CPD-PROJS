@@ -256,7 +256,8 @@ string OnMultBlock(int m_ar, int m_br, int bkSize) {
 
 string OnMultLineParallel1(int m_ar, int m_br){
     stringstream output;
-    SYSTEMTIME Time1, Time2;
+    
+    double Time1, Time2;
 
     char st[100];
     double temp;
@@ -280,7 +281,7 @@ string OnMultLineParallel1(int m_ar, int m_br){
         for (j = 0; j < m_ar; j++)
             phc[i * m_ar + j] = (double) 0.0;
 
-    Time1 = clock();
+    Time1 = omp_get_wtime();
 
     #pragma omp parallel for
     for (i = 0; i < m_ar; i++) {
@@ -291,8 +292,11 @@ string OnMultLineParallel1(int m_ar, int m_br){
         }
     }
 
-    Time2 = clock();
-    sprintf(st, "Time: %3.3f seconds\n", (double) (Time2 - Time1) / CLOCKS_PER_SEC);
+    Time2 = omp_get_wtime();
+    sprintf(st, "Time: %3.3f seconds\n", Time2 - Time1);
+
+    cout<< st;
+    output << st;
 
     cout << "Result matrix: " << endl;
     output << "Result matrix: " << endl;
@@ -315,7 +319,7 @@ string OnMultLineParallel1(int m_ar, int m_br){
 
 string OnMultLineParallel2(int m_ar, int m_br){
     stringstream output;
-    SYSTEMTIME Time1, Time2;
+    double Time1, Time2;
 
     char st[100];
     double temp;
@@ -339,7 +343,7 @@ string OnMultLineParallel2(int m_ar, int m_br){
         for (j = 0; j < m_ar; j++)
             phc[i * m_ar + j] = (double) 0.0;
 
-    Time1 = clock();
+    Time1 = omp_get_wtime();
 
     #pragma omp parallel 
     {
@@ -353,8 +357,8 @@ string OnMultLineParallel2(int m_ar, int m_br){
         }
     }
 
-    Time2 = clock();
-    sprintf(st, "Time: %3.3f seconds\n", (double) (Time2 - Time1) / CLOCKS_PER_SEC);
+    Time2 = omp_get_wtime();
+    sprintf(st, "Time: %3.3f seconds\n", Time2 - Time1);
     cout << st;
     output << st;
 

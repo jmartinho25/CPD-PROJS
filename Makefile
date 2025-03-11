@@ -1,5 +1,5 @@
 CC = g++
-CFLAGS = -O2
+CFLAGS = -O2 -fopenmp
 LIBS = -lpapi
 
 SRC_DIR = assign1/src
@@ -59,6 +59,29 @@ run_block: $(BUILD_DIR)/$(TARGET)
 	done
 	@echo "All block multiplication tests completed. Results saved in $(OUTPUT_DIR)/block_mult.txt"
 
+run_parallel_line1: $(BUILD_DIR)/$(TARGET)
+	@echo "Running parallel line 1 multiplication evaluation"
+	@for size in $(SIZES); do \
+		echo "Matrix size: $$size x $$size"; \
+		$(BUILD_DIR)/$(TARGET) 4 $$size; \
+	done
+	@for size in $(LARGE_SIZES); do \
+    		echo "Matrix size: $$size x $$size"; \
+    		$(BUILD_DIR)/$(TARGET) 4 $$size; \
+    	done
+	@echo "All parallel line 1 multiplication tests completed. Results saved in $(OUTPUT_DIR)/parallel_line1_mult.txt"
+
+run_parallel_line2: $(BUILD_DIR)/$(TARGET)
+	@echo "Running parallel line 2 multiplication evaluation"
+	@for size in $(SIZES); do \
+		echo "Matrix size: $$size x $$size"; \
+		$(BUILD_DIR)/$(TARGET) 5 $$size; \
+	done
+	@for size in $(LARGE_SIZES); do \
+    		echo "Matrix size: $$size x $$size"; \
+    		$(BUILD_DIR)/$(TARGET) 5 $$size; \
+    	done
+	@echo "All parallel line 2 multiplication tests completed. Results saved in $(OUTPUT_DIR)/parallel_line2_mult.txt"
 # Run all multiplication types
 run_all: run_mult run_line run_block
 	@echo "All multiplication evaluations completed."
@@ -67,4 +90,4 @@ clean:
 	rm -rf $(BUILD_DIR)
 	rm -f $(OUTPUT_DIR)/*.txt
 
-.PHONY: all run run_mult run_line run_block run_all clean directories
+.PHONY: all run run_mult run_line run_block run_all run_parallel_line1 run_parallel_line2 lean directories
