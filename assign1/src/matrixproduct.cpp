@@ -442,8 +442,8 @@ int main(int argc, char *argv[]) {
 
     if (argc > 1) {
         op = stoi(argv[1]);
-        if (op < 1 || op > 3) {
-            cerr << "Invalid multiplication type. Must be 1, 2, or 3." << endl;
+        if (op < 1 || op > 5) {
+            cerr << "Invalid multiplication type. Must be 1, 2, 3, 4 or 5." << endl;
             return 1;
         }
         if (argc < 3) {
