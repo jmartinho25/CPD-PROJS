@@ -284,9 +284,9 @@ string OnMultLineParallel1(int m_ar, int m_br){
     Time1 = omp_get_wtime();
 
     #pragma omp parallel for
-    for (i = 0; i < m_ar; i++) {
-        for (k = 0; k < m_ar; k++) {
-            for (j = 0; j < m_br; j++) {
+    for (int i = 0; i < m_ar; i++) {
+        for (int k = 0; k < m_ar; k++) {
+            for (int j = 0; j < m_br; j++) {
                 phc[i * m_ar + j] += pha[i * m_ar + k] * phb[k * m_br + j];
             }
         }
@@ -345,12 +345,12 @@ string OnMultLineParallel2(int m_ar, int m_br){
 
     Time1 = omp_get_wtime();
 
-    #pragma omp parallel 
+    #pragma omp parallel
     {
-        for(i=0; i<m_ar; i++){
-            for(k=0; k<m_ar; k++){
+        for(int i=0; i<m_ar; i++){
+            for(int k=0; k<m_ar; k++){
                 #pragma omp for
-                for(j=0; j<m_br; j++){
+                for(int j=0; j<m_br; j++){
                     phc[i*m_ar+j] += pha[i*m_ar+k] * phb[k*m_br+j];
                 }
             }
