@@ -32,4 +32,4 @@ run_tests() {
     echo "Tests completed. Results saved in $output_file"
 }
 
-run_tests 1 "mult"
+run_tests 2 "mult_line"
