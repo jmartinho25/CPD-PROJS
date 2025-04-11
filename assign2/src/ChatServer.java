@@ -6,25 +6,25 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 public class ChatServer {
     private static final int PORT = 12345;
-    private static final List<Socket> clients = new CopyOnWriteArrayList<>(); // Lista de clientes conectados
+    private static final List<Socket> clients = new CopyOnWriteArrayList<>(); // List of connected clients
 
     public static void main(String[] args) {
-        System.out.println("🟢 Servidor de chat a correr na porta " + PORT);
+        System.out.println("🟢 Chat server running on port " + PORT);
 
         try (ServerSocket serverSocket = new ServerSocket(PORT)) {
             while (true) {
-                Socket clientSocket = serverSocket.accept(); // Espera por clientes
-                clients.add(clientSocket); // Adiciona o cliente à lista
+                Socket clientSocket = serverSocket.accept(); // Wait for clients
+                clients.add(clientSocket); // Add client to the list
 
-                // Cria uma nova virtual thread para lidar com o cliente
+                // Create a new virtual thread to handle the client
                 Thread.startVirtualThread(() -> {
                     try {
-                        System.out.println("✅ Novo cliente conectado: " + clientSocket.getInetAddress());
-                        ClientHandler.handle(clientSocket, clients); // Passa a lista de clientes
+                        System.out.println("✅ New client connected: " + clientSocket.getInetAddress());
+                        ClientHandler.handle(clientSocket, clients); // Pass the client list
                     } catch (IOException e) {
-                        System.out.println("⚠️ Erro ao comunicar com cliente: " + e.getMessage());
+                        System.out.println("⚠️ Error communicating with client: " + e.getMessage());
                     } finally {
-                        clients.remove(clientSocket); // Remove o cliente ao desconectar
+                        clients.remove(clientSocket); // Remove client on disconnect
                         try {
                             clientSocket.close();
                         } catch (IOException ignored) {}
@@ -33,7 +33,7 @@ public class ChatServer {
             }
 
         } catch (IOException e) {
-            System.out.println("❌ Erro ao iniciar o servidor: " + e.getMessage());
+            System.out.println("❌ Error starting the server: " + e.getMessage());
         }
     }
 }

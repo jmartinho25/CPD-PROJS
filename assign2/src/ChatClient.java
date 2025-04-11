@@ -13,9 +13,9 @@ public class ChatClient {
              BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
              Scanner scanner = new Scanner(System.in)) {
 
-            System.out.println("🔵 Conectado ao servidor!");
+            System.out.println("🔵 Connected to server!");
 
-            // Thread para ouvir mensagens do servidor
+            // Thread to listen for messages from the server
             Thread listener = new Thread(() -> {
                 try {
                     String serverMsg;
@@ -23,12 +23,12 @@ public class ChatClient {
                         System.out.println(serverMsg);
                     }
                 } catch (IOException e) {
-                    System.out.println("❌ Conexão com o servidor encerrada.");
+                    System.out.println("❌ Connection to server closed.");
                 }
             });
             listener.start();
 
-            // Enviar mensagens do utilizador para o servidor
+            // Send user messages to the server
             while (true) {
                 String userMsg = scanner.nextLine();
                 out.write(userMsg + "\n");
@@ -36,7 +36,7 @@ public class ChatClient {
             }
 
         } catch (IOException e) {
-            System.out.println("❌ Erro ao conectar ao servidor: " + e.getMessage());
+            System.out.println("❌ Error connecting to server: " + e.getMessage());
         }
     }
 }

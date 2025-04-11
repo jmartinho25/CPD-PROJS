@@ -1,54 +1,59 @@
 # Assignment 2 - CPD
 
-## Descrição do Projeto
-Este projeto faz parte do segundo assignment da disciplina de CPD. O objetivo principal é implementar um sistema de chat multiusuário com suporte a múltiplas salas e gerenciamento de usuários.
+## Project Description
+This project is part of the second assignment for the CPD course. The main objective is to implement a multi-user chat system with support for multiple rooms and user management.
 
-## Funcionalidades Implementadas
-- **Servidor de Chat**: Um servidor que aceita conexões de múltiplos clientes e gerencia a comunicação entre eles.
-- **Cliente de Chat**: Um cliente que permite aos usuários se conectarem ao servidor e enviarem mensagens.
-- **Eco de Mensagens**: O servidor atualmente ecoa as mensagens enviadas pelos clientes.
-- **Conexões com Threads Virtuais**: O servidor utiliza threads virtuais para lidar com múltiplos clientes simultaneamente.
+## Implemented Features
+- **Chat Server**: A server that accepts connections from multiple clients and manages communication between them.
+- **Chat Client**: A client that allows users to connect to the server and send messages.
+- **Message Broadcasting**: The server broadcasts messages to all connected clients (except the sender).
+- **Virtual Threads**: The server uses virtual threads to handle multiple clients simultaneously.
+- **Message Validation**: The server validates messages before processing them.
 
-## Como Executar
-1. Certifique-se de ter o Java instalado.
-2. Navegue até o diretório do projeto:
+## How to Run
+1. Make sure you have Java installed.
+2. Navigate to the project directory:
    ```bash
    cd assign2
    ```
-3. Compile o código:
+3. Compile the code:
    ```bash
    javac -d build src/*.java
    ```
-4. Inicie o servidor:
+4. Start the server:
    ```bash
    java -cp build ChatServer
    ```
-5. Em outro terminal, inicie o cliente:
+5. In another terminal, start the client:
    ```bash
    java -cp build ChatClient
    ```
 
-## Como Testar
-1. Após iniciar o servidor e pelo menos dois clientes, envie mensagens de um cliente para o servidor digitando no terminal do cliente e pressionando Enter.
-2. Verifique se:
-   - O servidor exibe a mensagem recebida no console.
-   - Todos os clientes conectados (esceto o que enviou a mensagem) recebem a mensagem ecoada pelo servidor.
-3. Teste com múltiplos clientes conectados simultaneamente para verificar o comportamento do sistema.
+## How to Test
+1. After starting the server and at least two clients, send messages from one client to the server by typing in the client terminal and pressing Enter.
+2. Verify that:
+   - The server displays the received message in the console.
+   - All connected clients (except the one who sent the message) receive the message from the server.
+3. Test with multiple clients connected simultaneously to verify the system's behavior.
+4. Test message validation by sending:
+   - Empty messages
+   - Very long messages (>1000 characters)
 
-## Estrutura do Projeto
-- `src/`: Contém o código-fonte do projeto.
-  - `ChatServer.java`: Implementação do servidor de chat.
-  - `ChatClient.java`: Implementação do cliente de chat.
-  - `ClientHandler.java`: Gerencia a comunicação com cada cliente.
-- `users.txt`: Arquivo para armazenar informações de usuários (a ser implementado).
-- `doc/`: Diretório para documentação.
 
-## Próximos Passos
-- Implementar suporte a múltiplas salas de chat.
-- Adicionar autenticação e gerenciamento de usuários.
-- Melhorar a interface do cliente para suportar comandos e funcionalidades adicionais.
+## Project Structure
+- `src/`: Contains the source code for the project.
+  - `ChatServer.java`: Implementation of the chat server.
+  - `ChatClient.java`: Implementation of the chat client.
+  - `ClientHandler.java`: Manages communication with each client.
+- `users.txt`: File to store user information (to be implemented).
+- `doc/`: Directory for documentation.
 
-## Contribuidores
+## Next Steps
+- Implement support for multiple chat rooms.
+- Add authentication and user management.
+- Improve the client interface to support commands and additional features.
+
+## Contributors
 - João Pedro Martinho
 - Hugo Cruz
 - Ricardo Peralta
