@@ -1,10 +1,18 @@
 import java.io.*;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReadWriteLock;
 
 public class ClientHandler {
 
-    public static void handle(Socket socket, Map<String, ChatRoom> rooms, Map<Socket, ChatClient> clients) throws IOException {
+    public static void handle(Socket socket, Map<String, ChatRoom> rooms, Map<Socket, ChatClient> clients, 
+                             ReadWriteLock roomsLock, ReadWriteLock clientsLock) throws IOException {
+        // Set a timeout to avoid blocking operations from hanging indefinitely
+        socket.setSoTimeout(30000); // 30 seconds timeout
+        
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
@@ -12,12 +20,39 @@ public class ClientHandler {
         out.write("Please enter your username: ");
         out.flush();
 
-        String username = in.readLine();
+        String username;
+        try {
+            username = in.readLine();
+            if (username == null || username.trim().isEmpty()) {
+                out.write("Invalid username. Disconnecting.\n");
+                out.flush();
+                return;
+            }
+        } catch (SocketTimeoutException e) {
+            out.write("Timeout waiting for username. Disconnecting.\n");
+            out.flush();
+            return;
+        }
+
         ChatClient client = new ChatClient(socket, username);
-        clients.put(socket, client);
+        
+        // Add client to global clients map
+        clientsLock.writeLock().lock();
+        try {
+            clients.put(socket, client);
+        } finally {
+            clientsLock.writeLock().unlock();
+        }
         
         // Add client to lobby by default
-        ChatRoom lobby = rooms.get("lobby");
+        roomsLock.readLock().lock();
+        ChatRoom lobby;
+        try {
+            lobby = rooms.get("lobby");
+        } finally {
+            roomsLock.readLock().unlock();
+        }
+        
         lobby.addClient(client);
         client.setCurrentRoom(lobby);
         
@@ -26,30 +61,42 @@ public class ClientHandler {
 
         String message;
         try {
+            socket.setSoTimeout(0); // Reset timeout for normal operation
+            
             while ((message = in.readLine()) != null) {
-                System.out.println("📩 Message received from " + username + ": " + message);
+                final String currentMessage = message; // Make final for use in virtual thread
+                
+                // Create a virtual thread for message processing to avoid blocking I/O
+                Thread.startVirtualThread(() -> {
+                    try {
+                        System.out.println("📩 Message received from " + username + ": " + currentMessage);
 
-                // Check if the message is valid and get specific error message if not
-                String validationError = getValidationError(message);
-                if (validationError != null) {
-                    out.write("⚠️ Invalid message: " + validationError + "\n");
-                    out.flush();
-                    continue;
-                }
+                        // Check if the message is valid and get specific error message if not
+                        String validationError = getValidationError(currentMessage);
+                        if (validationError != null) {
+                            out.write("⚠️ Invalid message: " + validationError + "\n");
+                            out.flush();
+                            return;
+                        }
 
-                // Handle commands
-                if (message.startsWith("/")) {
-                    handleCommand(message, client, rooms, out);
-                    continue;
-                }
+                        // Handle commands
+                        if (currentMessage.startsWith("/")) {
+                            handleCommand(currentMessage, client, rooms, out, roomsLock);
+                            return;
+                        }
 
-                // Send the message to all clients in the same room
-                if (client.getCurrentRoom() != null) {
-                    client.getCurrentRoom().broadcastMessage(client, message);
-                } else {
-                    out.write("You are not in any room. Use /join <room> to join a room.\n");
-                    out.flush();
-                }
+                        // Send the message to all clients in the same room
+                        if (client.getCurrentRoom() != null) {
+                            client.getCurrentRoom().broadcastMessage(client, currentMessage);
+                        } else {
+                            out.write("You are not in any room. Use /join <room> to join a room.\n");
+                            out.flush();
+                        }
+                    } catch (IOException e) {
+                        System.out.println("⚠️ Error processing message from " + username + ": " + e.getMessage());
+                        client.markForRemoval(true);
+                    }
+                });
             }
         } catch (IOException e) {
             System.out.println("⚠️ Client disconnected unexpectedly: " + e.getMessage());
@@ -58,13 +105,23 @@ public class ClientHandler {
             if (client.getCurrentRoom() != null) {
                 client.getCurrentRoom().removeClient(client);
             }
-            clients.remove(socket);
-            socket.close();
+            
+            clientsLock.writeLock().lock();
+            try {
+                clients.remove(socket);
+            } finally {
+                clientsLock.writeLock().unlock();
+            }
+            
+            try {
+                socket.close();
+            } catch (IOException ignored) {}
         }
     }
 
     // Function to handle client commands
-    private static void handleCommand(String message, ChatClient client, Map<String, ChatRoom> rooms, BufferedWriter out) throws IOException {
+    private static void handleCommand(String message, ChatClient client, Map<String, ChatRoom> rooms, 
+                                    BufferedWriter out, ReadWriteLock roomsLock) throws IOException {
         String[] parts = message.split("\\s+", 2); // Split command and arguments
         String command = parts[0].substring(1).toLowerCase(); 
 
@@ -104,7 +161,16 @@ public class ClientHandler {
                 
             case "list":
                 out.write("Available rooms:\n");
-                for (ChatRoom r : rooms.values()) {
+                
+                List<ChatRoom> roomsList;
+                roomsLock.readLock().lock();
+                try {
+                    roomsList = new ArrayList<>(rooms.values());
+                } finally {
+                    roomsLock.readLock().unlock();
+                }
+                
+                for (ChatRoom r : roomsList) {
                     out.write("- " + r.getName() + " (" + r.getClientCount() + " users)\n");
                 }
                 out.flush();

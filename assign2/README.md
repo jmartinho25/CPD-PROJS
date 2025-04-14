@@ -11,9 +11,11 @@ This project is part of the second assignment for the CPD course. The main objec
 - **Message Validation**: The server validates messages before processing them.
 - **Chat Rooms**: Users can create and join different chat rooms.
 - **Command System**: Support for commands like /join, /leave, /list, and /help.
+- **Concurrency Management**: Custom implementation of thread-safe collections using ReentrantReadWriteLock.
+- **Client Timeout Handling**: Detection and cleanup of disconnected clients.
 
 ## How to Run
-1. Make sure you have Java installed.
+1. Make sure you have Java 21 or newer installed.
 2. Navigate to the project directory:
    ```bash
    cd assign2
@@ -44,6 +46,17 @@ This project is part of the second assignment for the CPD course. The main objec
    - Empty messages
    - Very long messages (>1000 characters)
    - Messages with inappropriate content
+6. Test concurrency by connecting multiple clients simultaneously and sending messages rapidly.
+
+## Concurrency Implementation
+This implementation focuses on robust concurrency management:
+- Uses `ReadWriteLock` from `java.util.concurrent.locks` for thread-safe access to shared collections
+- Implements fine-grained locking with read locks for operations that don't modify data
+- Uses write locks for operations that modify shared data
+- Employs Java virtual threads to minimize thread overhead
+- Handles slow clients by processing messages asynchronously
+- Includes timeout detection to prevent blocked I/O operations
+- Implements a maintenance thread to clean up disconnected clients
 
 ## Project Structure
 - `src/`: Contains the source code for the project.

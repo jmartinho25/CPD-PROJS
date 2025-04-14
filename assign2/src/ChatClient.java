@@ -1,6 +1,7 @@
 import java.io.*;
 import java.net.Socket;
 import java.util.Scanner;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ChatClient {
     private static final String SERVER_IP = "127.0.0.1";
@@ -10,6 +11,7 @@ public class ChatClient {
     private final BufferedWriter writer;
     private String username;
     private ChatRoom currentRoom;
+    private final AtomicBoolean markedForRemoval = new AtomicBoolean(false);
 
     // Constructor for server-side client objects
     public ChatClient(Socket socket, String username) throws IOException {
@@ -46,6 +48,14 @@ public class ChatClient {
     //Function to get the current room of the client
     public void setCurrentRoom(ChatRoom room) {
         this.currentRoom = room;
+    }
+
+    public void markForRemoval(boolean marked) {
+        markedForRemoval.set(marked);
+    }
+
+    public boolean isMarkedForRemoval() {
+        return markedForRemoval.get();
     }
 
     // Function to compare two different clients
