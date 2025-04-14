@@ -1,12 +1,18 @@
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ChatServer {
     private static final int PORT = 12345;
-    private static final List<Socket> clients = new CopyOnWriteArrayList<>(); // List of connected clients
+    private static final Map<String, ChatRoom> rooms = new ConcurrentHashMap<>();
+    private static final Map<Socket, ChatClient> clients = new ConcurrentHashMap<>();
+
+    static {
+        // Create default room
+        rooms.put("lobby", new ChatRoom("lobby"));
+    }
 
     public static void main(String[] args) {
         System.out.println("🟢 Chat server running on port " + PORT);
@@ -14,17 +20,19 @@ public class ChatServer {
         try (ServerSocket serverSocket = new ServerSocket(PORT)) {
             while (true) {
                 Socket clientSocket = serverSocket.accept(); // Wait for clients
-                clients.add(clientSocket); // Add client to the list
 
                 // Create a new virtual thread to handle the client
                 Thread.startVirtualThread(() -> {
                     try {
                         System.out.println("✅ New client connected: " + clientSocket.getInetAddress());
-                        ClientHandler.handle(clientSocket, clients); // Pass the client list
+                        ClientHandler.handle(clientSocket, rooms, clients);
                     } catch (IOException e) {
                         System.out.println("⚠️ Error communicating with client: " + e.getMessage());
                     } finally {
-                        clients.remove(clientSocket); // Remove client on disconnect
+                        ChatClient client = clients.remove(clientSocket);
+                        if (client != null && client.getCurrentRoom() != null) {
+                            client.getCurrentRoom().removeClient(client);
+                        }
                         try {
                             clientSocket.close();
                         } catch (IOException ignored) {}
@@ -35,5 +43,10 @@ public class ChatServer {
         } catch (IOException e) {
             System.out.println("❌ Error starting the server: " + e.getMessage());
         }
+    }
+
+    // Function to get a chat room by name, or create it if it doesn't exist
+    public static ChatRoom getOrCreateRoom(String roomName) {
+        return rooms.computeIfAbsent(roomName, ChatRoom::new);
     }
 }

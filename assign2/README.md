@@ -6,9 +6,11 @@ This project is part of the second assignment for the CPD course. The main objec
 ## Implemented Features
 - **Chat Server**: A server that accepts connections from multiple clients and manages communication between them.
 - **Chat Client**: A client that allows users to connect to the server and send messages.
-- **Message Broadcasting**: The server broadcasts messages to all connected clients (except the sender).
+- **Message Broadcasting**: The server broadcasts messages to all connected clients in the same room.
 - **Virtual Threads**: The server uses virtual threads to handle multiple clients simultaneously.
 - **Message Validation**: The server validates messages before processing them.
+- **Chat Rooms**: Users can create and join different chat rooms.
+- **Command System**: Support for commands like /join, /leave, /list, and /help.
 
 ## How to Run
 1. Make sure you have Java installed.
@@ -30,28 +32,33 @@ This project is part of the second assignment for the CPD course. The main objec
    ```
 
 ## How to Test
-1. After starting the server and at least two clients, send messages from one client to the server by typing in the client terminal and pressing Enter.
-2. Verify that:
-   - The server displays the received message in the console.
-   - All connected clients (except the one who sent the message) receive the message from the server.
-3. Test with multiple clients connected simultaneously to verify the system's behavior.
-4. Test message validation by sending:
+1. After starting the server, start multiple client instances.
+2. Enter a username for each client when prompted.
+3. Use these commands to test the chat room functionality:
+   - `/join room1` - Join a room named "room1"
+   - `/list` - See all available rooms
+   - `/leave` - Leave the current room
+   - `/help` - See all available commands
+4. Send messages in a room and verify that only clients in the same room receive them.
+5. Test message validation by sending:
    - Empty messages
    - Very long messages (>1000 characters)
-
+   - Messages with inappropriate content
 
 ## Project Structure
 - `src/`: Contains the source code for the project.
   - `ChatServer.java`: Implementation of the chat server.
   - `ChatClient.java`: Implementation of the chat client.
   - `ClientHandler.java`: Manages communication with each client.
+  - `ChatRoom.java`: Manages chat rooms and message broadcasting.
 - `users.txt`: File to store user information (to be implemented).
 - `doc/`: Directory for documentation.
 
 ## Next Steps
-- Implement support for multiple chat rooms.
-- Add authentication and user management.
-- Improve the client interface to support commands and additional features.
+- Add persistent user authentication and registration.
+- Implement private messaging between users.
+- Add support for file sharing.
+- Implement a graphical user interface.
 
 ## Contributors
 - João Pedro Martinho
