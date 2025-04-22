@@ -17,8 +17,10 @@ public class ChatServer {
     private static final ReadWriteLock clientsLock = new ReentrantReadWriteLock();
 
     static {
-        // Create default room
-        rooms.put("lobby", new ChatRoom("lobby"));
+        // Create some initial rooms for testing
+        rooms.put("general", new ChatRoom("general"));
+        rooms.put("help", new ChatRoom("help"));
+        rooms.put("random", new ChatRoom("random"));
     }
 
     public static void main(String[] args) {

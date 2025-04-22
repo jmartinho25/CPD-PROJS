@@ -36,17 +36,18 @@ This project is part of the second assignment for the CPD course. The main objec
 ## How to Test
 1. After starting the server, start multiple client instances.
 2. Enter a username for each client when prompted.
-3. Use these commands to test the chat room functionality:
+3. The system will display available chat rooms automatically.
+4. Use these commands to test the chat room functionality:
    - `/join room1` - Join a room named "room1"
    - `/list` - See all available rooms
    - `/leave` - Leave the current room
    - `/help` - See all available commands
-4. Send messages in a room and verify that only clients in the same room receive them.
-5. Test message validation by sending:
+5. Send messages in a room and verify that only clients in the same room receive them.
+6. Test message validation by sending:
    - Empty messages
    - Very long messages (>1000 characters)
    - Messages with inappropriate content
-6. Test concurrency by connecting multiple clients simultaneously and sending messages rapidly.
+7. Test concurrency by connecting multiple clients simultaneously and sending messages rapidly.
 
 ## Concurrency Implementation
 This implementation focuses on robust concurrency management:

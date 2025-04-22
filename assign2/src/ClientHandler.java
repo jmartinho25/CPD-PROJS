@@ -16,9 +16,9 @@ public class ClientHandler {
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
-        out.write("Welcome to the chat server!\n");
+        /*out.write("Welcome to the chat server!\n");
         out.write("Please enter your username: ");
-        out.flush();
+        out.flush();*/
 
         String username;
         try {
@@ -44,19 +44,24 @@ public class ClientHandler {
             clientsLock.writeLock().unlock();
         }
         
-        // Add client to lobby by default
+        // Welcome message and instructions
+        out.write("\nWelcome, " + username + "! You are not in any chat room yet.\n");
+        out.write("Here are the available rooms:\n");
+        
+        // List available rooms
+        List<ChatRoom> roomsList;
         roomsLock.readLock().lock();
-        ChatRoom lobby;
         try {
-            lobby = rooms.get("lobby");
+            roomsList = new ArrayList<>(rooms.values());
         } finally {
             roomsLock.readLock().unlock();
         }
         
-        lobby.addClient(client);
-        client.setCurrentRoom(lobby);
+        for (ChatRoom r : roomsList) {
+            out.write("- " + r.getName() + " (" + r.getClientCount() + " users)\n");
+        }
         
-        out.write("You have joined the lobby. Type /help for available commands.\n");
+        out.write("\nType '/join <room>' to join a room or '/help' for available commands.\n");
         out.flush();
 
         String message;

@@ -93,11 +93,11 @@ public class ChatClient {
             });
             listener.start();
 
-            System.out.println("Available commands:");
+            /*System.out.println("Available commands:");
             System.out.println("/join <room> - Join a chat room");
             System.out.println("/leave - Leave the current room");
             System.out.println("/list - List all available rooms");
-            System.out.println("/quit - Disconnect from the server");
+            System.out.println("/quit - Disconnect from the server");*/
 
             // Send user messages to the server
             boolean connected = true;
