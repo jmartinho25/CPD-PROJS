@@ -79,6 +79,9 @@ public class ChatClient {
             out.write(username + "\n");
             out.flush();
 
+            // Use a volatile boolean to track connection status across threads
+            final boolean[] connectionLost = new boolean[] { false };
+
             // Thread to listen for messages from the server
             Thread listener = new Thread(() -> {
                 try {
@@ -86,27 +89,57 @@ public class ChatClient {
                     while ((serverMsg = in.readLine()) != null) {
                         System.out.println(serverMsg);
                     }
-                } catch (IOException e) {
+                    // If we reach here, the server closed the connection gracefully
+                    synchronized (connectionLost) {
+                        connectionLost[0] = true;
+                    }
                     System.out.println("❌ Connection to server closed.");
+                    System.exit(0); // Immediately exit the application when connection is lost
+                } catch (IOException e) {
+                    synchronized (connectionLost) {
+                        connectionLost[0] = true;
+                    }
+                    System.out.println("❌ Connection to server lost: " + e.getMessage());
+                    System.exit(0); // Immediately exit the application when connection error occurs
                 }
             });
+            listener.setDaemon(true); // Make this a daemon thread so it doesn't prevent app exit
             listener.start();
-
-            /*System.out.println("Available commands:");
-            System.out.println("/join <room> - Join a chat room");
-            System.out.println("/leave - Leave the current room");
-            System.out.println("/list - List all available rooms");
-            System.out.println("/quit - Disconnect from the server");*/
 
             // Send user messages to the server
             boolean connected = true;
             while (connected) {
-                String userMsg = scanner.nextLine();
-                out.write(userMsg + "\n");
-                out.flush();
+                // Check connection status before processing
+                synchronized (connectionLost) {
+                    if (connectionLost[0]) {
+                        break;
+                    }
+                }
+                
+                try {
+                    // Check if socket is still connected before waiting for user input
+                    if (socket.isClosed() || !socket.isConnected()) {
+                        throw new IOException("Connection closed");
+                    }
+                    
+                    String userMsg = scanner.nextLine();
+                    
+                    // Set a short timeout to detect connection issues faster
+                    socket.setSoTimeout(2000);
+                    
+                    out.write(userMsg + "\n");
+                    out.flush();
+                    
+                    // Reset timeout
+                    socket.setSoTimeout(0);
 
-                if (userMsg.equals("/quit")) {
+                    if (userMsg.equals("/quit")) {
+                        connected = false;
+                    }
+                } catch (IOException e) {
+                    System.out.println("❌ Error connecting to server: " + e.getMessage());
                     connected = false;
+                    System.exit(0); // Exit immediately on I/O errors
                 }
             }
 
