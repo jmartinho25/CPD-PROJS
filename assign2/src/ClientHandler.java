@@ -180,6 +180,16 @@ public class ClientHandler {
                 }
                 out.flush();
                 break;
+            case "bot":
+                if (client.getCurrentRoom() != null) {
+                    ChatBot bot = new ChatBot("AI_Bot", client.getSocket()); // Pass the client's socket
+                    client.getCurrentRoom().addAiBot(bot);
+                    out.write("AI bot has joined the room.\n");
+                } else {
+                    out.write("You are not in any room. Use /join <room> to join a room.\n");
+                }
+                out.flush();
+                break;
                 
             case "help":
                 out.write("Available commands:\n");
@@ -187,6 +197,7 @@ public class ClientHandler {
                 out.write("/leave - Leave the current room\n");
                 out.write("/list - List all available rooms\n");
                 out.write("/quit - Disconnect from the server\n");
+                out.write("/bot - Start an AI chat bot in the current room\n");
                 out.flush();
                 break;
                 

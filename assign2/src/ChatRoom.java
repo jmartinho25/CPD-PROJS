@@ -1,6 +1,7 @@
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -9,10 +10,14 @@ public class ChatRoom {
     private final String name;
     private final List<ChatClient> clients = new ArrayList<>();
     private final ReadWriteLock lock = new ReentrantReadWriteLock();
+    private boolean aiRoom;
+    private ChatBot aiBot;
+    private final LinkedList<String> messageHistory = new LinkedList<>();
 
     // Constructor for creating a new chat room
     public ChatRoom(String name) {
         this.name = name;
+        this.aiRoom = false;
     }
 
     // Function to get the name of the chat room
@@ -31,6 +36,14 @@ public class ChatRoom {
         } finally {
             lock.writeLock().unlock();
         }
+    }
+
+    //Funtion to add an AI bot to the room
+
+    public void addAiBot(ChatClient client){
+        addClient(client);
+        aiRoom = true;
+        aiBot = (ChatBot) client;
     }
 
     // Function to remove a client
@@ -81,6 +94,26 @@ public class ChatRoom {
                 }
             });
         }
+
+        // Add the message to the history
+        lock.writeLock().lock();
+        try {
+            messageHistory.add(message);
+        } finally {
+            lock.writeLock().unlock();
+        }
+
+        // If the room has an AI bot, let it respond to the message
+        if (isAiRoom() && sender != null) {
+            System.out.println("AI bot responding to message: " + message);
+            String context = String.join("\n", messageHistory);
+            aiBot.respondToMessage("respond to the last message taking into account the rest of the conversation but don't resume the context\n" + context);
+            // If the AI bot generates a response, broadcast it
+            String aiResponse = aiBot.getLastResponse(); // Assuming a method to retrieve the last response
+            if (aiResponse != null) {
+                broadcastMessage(null, "AI Bot: " + aiResponse);
+            }
+        }
     }
 
     // Function to get the number of clients
@@ -101,5 +134,9 @@ public class ChatRoom {
         } finally {
             lock.readLock().unlock();
         }
+    }
+    //function to check id the room has an AI bot 
+    public boolean isAiRoom(){
+        return aiRoom;
     }
 }
