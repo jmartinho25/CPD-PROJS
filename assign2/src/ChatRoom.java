@@ -98,7 +98,11 @@ public class ChatRoom {
         // Add the message to the history
         lock.writeLock().lock();
         try {
-            messageHistory.add(message);
+            if (sender != null) {
+                messageHistory.add(sender.getUsername() + ": " + message +"\n");
+            } else {
+                messageHistory.add(message); // System messages without a sender
+            }
         } finally {
             lock.writeLock().unlock();
         }
@@ -107,11 +111,12 @@ public class ChatRoom {
         if (isAiRoom() && sender != null) {
             System.out.println("AI bot responding to message: " + message);
             String context = String.join("\n", messageHistory);
-            aiBot.respondToMessage("respond to the last message taking into account the rest of the conversation but don't resume the context\n" + context);
+            aiBot.respondToMessage("just give a brief answear to the last message in this conversation without recapping the whole conversation, and without saying you are going to answear to it \n" + context);
             // If the AI bot generates a response, broadcast it
             String aiResponse = aiBot.getLastResponse(); // Assuming a method to retrieve the last response
             if (aiResponse != null) {
                 broadcastMessage(null, "AI Bot: " + aiResponse);
+                messageHistory.add("AI Bot: " + aiResponse);
             }
         }
     }
