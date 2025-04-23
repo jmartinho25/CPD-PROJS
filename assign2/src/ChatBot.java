@@ -54,7 +54,6 @@ public class ChatBot extends ChatClient {
                 "{\"model\": \"llama3\", \"prompt\": \"%s\", \"stream\": false}",
                 sanitizedMessage.replace("\"", "\\\"")
             );
-            System.out.println("Payload: " + payload);
 
             try (OutputStream os = connection.getOutputStream()) {
                 os.write(payload.getBytes(StandardCharsets.UTF_8));
@@ -72,7 +71,6 @@ public class ChatBot extends ChatClient {
                     while ((line = br.readLine()) != null) {
                         response.append(line);
                     }
-                    System.out.println("Raw Response: " + response.toString());  // Log the raw response
                     return parseResponse(response.toString());
                 }
             } else {

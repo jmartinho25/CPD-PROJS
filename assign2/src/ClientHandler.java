@@ -183,6 +183,7 @@ public class ClientHandler {
             case "bot":
                 if (client.getCurrentRoom() != null) {
                     ChatBot bot = new ChatBot("AI_Bot", client.getSocket()); // Pass the client's socket
+                    client.getCurrentRoom().broadcastMessage(bot, "AI bot has joined the room.");
                     client.getCurrentRoom().addAiBot(bot);
                     out.write("AI bot has joined the room.\n");
                 } else {
