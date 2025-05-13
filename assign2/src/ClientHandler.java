@@ -8,29 +8,48 @@ import java.util.concurrent.locks.ReadWriteLock;
 
 public class ClientHandler {
 
-    public static void handle(Socket socket, Map<String, ChatRoom> rooms, Map<Socket, ChatClient> clients, 
-                             ReadWriteLock roomsLock, ReadWriteLock clientsLock) throws IOException {
+    public static void handle(Socket socket, Map<String, ChatRoom> rooms, Map<Socket, ChatClient> clients,
+                              ReadWriteLock roomsLock, ReadWriteLock clientsLock, UserDatabase userDatabase) throws IOException {
         // Set a timeout to avoid blocking operations from hanging indefinitely
         socket.setSoTimeout(30000); // 30 seconds timeout
         
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
-        /*out.write("Welcome to the chat server!\n");
-        out.write("Please enter your username: ");
-        out.flush();*/
+        out.write("Welcome to the chat server!\n");
+        out.write("1. Login\n");
+        out.write("2. Register\n");
+        out.write("Enter your choice: \n");
+        out.flush();
 
-        String username;
+        String choice = in.readLine();
+        String username = null;
+
         try {
-            username = in.readLine();
-            if (username == null || username.trim().isEmpty()) {
-                out.write("Invalid username. Disconnecting.\n");
-                out.flush();
-                return;
+            if (choice != null) {
+                switch (choice.trim()) {
+                    case "1":
+                        username = handleLogin(in, out, userDatabase);
+                        break;
+                    case "2":
+                        username = handleRegistration(in, out, userDatabase);
+                        break;
+                    default:
+                        out.write("Invalid option. Disconnecting.\n");
+                        out.flush();
+                }
+            }
+
+            if (username == null) {
+                return;  // Authentication failed
             }
         } catch (SocketTimeoutException e) {
-            out.write("Timeout waiting for username. Disconnecting.\n");
+            System.out.println("⚠️ Login timeout: " + e.getMessage());
+            out.write("Login timeout. Disconnecting.\n");
             out.flush();
+            return;
+        } catch (IOException e) {
+            System.out.println("I/O error during login: " + e.getMessage());
             return;
         }
 
@@ -72,9 +91,10 @@ public class ClientHandler {
                 final String currentMessage = message; // Make final for use in virtual thread
                 
                 // Create a virtual thread for message processing to avoid blocking I/O
+                String finalUsername = username;
                 Thread.startVirtualThread(() -> {
                     try {
-                        System.out.println("📩 Message received from " + username + ": " + currentMessage);
+                        System.out.println("📩 Message received from " + finalUsername + ": " + currentMessage);
 
                         // Check if the message is valid and get specific error message if not
                         String validationError = getValidationError(currentMessage);
@@ -98,7 +118,7 @@ public class ClientHandler {
                             out.flush();
                         }
                     } catch (IOException e) {
-                        System.out.println("⚠️ Error processing message from " + username + ": " + e.getMessage());
+                        System.out.println("⚠️ Error processing message from " + finalUsername + ": " + e.getMessage());
                         client.markForRemoval(true);
                     }
                 });
@@ -121,6 +141,70 @@ public class ClientHandler {
             try {
                 socket.close();
             } catch (IOException ignored) {}
+        }
+    }
+
+    private static String handleRegistration(BufferedReader in, BufferedWriter out, UserDatabase userDatabase) throws IOException {
+        out.write("Choose a username:\n");
+        out.flush();
+        String username = in.readLine();
+
+        if (username == null || username.trim().isEmpty()) {
+            out.write("Invalid username. Disconnecting.\n");
+            out.flush();
+            return null;
+        }
+
+        if (userDatabase.userExists(username)) {
+            out.write("Username already exists. Disconnecting.\n");
+            out.flush();
+            return null;
+        }
+
+        out.write("Choose a password:\n");
+        out.flush();
+        String password = in.readLine();
+
+        if (password == null || password.trim().isEmpty()) {
+            out.write("Invalid password. Disconnecting.\n");
+            out.flush();
+            return null;
+        }
+
+        if (userDatabase.registerUser(username, password)) {
+            out.write("Registration successful! You are now logged in.\n");
+            out.flush();
+            return username;
+        } else {
+            out.write("Registration failed. Disconnecting.\n");
+            out.flush();
+            return null;
+        }
+    }
+
+    private static String handleLogin(BufferedReader in, BufferedWriter out, UserDatabase userDatabase) throws IOException {
+        out.write("Username:\n");
+        out.flush();
+        String username = in.readLine();
+
+        out.write("Password:\n");
+        out.flush();
+        String password = in.readLine();
+
+        if (username == null || password == null || username.trim().isEmpty() || password.trim().isEmpty()) {
+            out.write("Invalid credentials. Disconnecting.\n");
+            out.flush();
+            return null;
+        }
+
+        if (userDatabase.authenticateUser(username, password)) {
+            out.write("Login successful!\n");
+            out.flush();
+            return username;
+        } else {
+            out.write("Invalid username or password. Disconnecting.\n");
+            out.flush();
+            return null;
         }
     }
 

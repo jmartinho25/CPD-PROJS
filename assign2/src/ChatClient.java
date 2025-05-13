@@ -74,10 +74,16 @@ public class ChatClient {
              Scanner scanner = new Scanner(System.in)) {
 
             System.out.println("🔵 Connected to server!");
-            System.out.print("Enter your username: ");
-            String username = scanner.nextLine();
-            out.write(username + "\n");
-            out.flush();
+
+            // Handle authentication
+            boolean authenticated = handleAuthentication(in, out, scanner);
+
+            if (!authenticated) {
+                System.out.println("❌ Authentication failed. Disconnecting.");
+                return;
+            }
+
+            System.out.println("✅ Authentication successful!");
 
             // Use a volatile boolean to track connection status across threads
             final boolean[] connectionLost = new boolean[] { false };
@@ -146,5 +152,44 @@ public class ChatClient {
         } catch (IOException e) {
             System.out.println("❌ Error connecting to server: " + e.getMessage());
         }
+    }
+
+    private static boolean handleAuthentication(BufferedReader in, BufferedWriter out, Scanner scanner) throws IOException {
+        // Read the welcome message and options
+        String line;
+
+        while ((line = in.readLine()) != null) {
+            System.out.println(line);
+            if (line.contains("Enter your choice:")) {
+                break;
+            }
+
+        }
+
+        String choice = scanner.nextLine();
+        out.write(choice + "\n");
+        out.flush();
+
+        // Invalid option
+        if (!choice.equals("1") && !choice.equals("2")) {
+            System.out.println(in.readLine());
+            return false;
+        }
+
+        System.out.println(in.readLine());
+        String username = scanner.nextLine();
+        out.write(username + "\n");
+        out.flush();
+
+        System.out.println(in.readLine());
+        String password = scanner.nextLine();
+        out.write(password + "\n");
+        out.flush();
+
+        // Read authentication result
+        String result = in.readLine();
+        System.out.println(result);
+
+        return result.contains("successful");
     }
 }
