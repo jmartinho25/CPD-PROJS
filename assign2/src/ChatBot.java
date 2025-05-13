@@ -56,11 +56,16 @@ public class ChatBot extends ChatClient {
         connection.setRequestProperty("Content-Type", "application/json");
         connection.setDoOutput(true);
 
-        // Sanitize the userMessage by replacing newline characters with spaces
-        String sanitizedMessage = userMessage.replace("\n", " ").replace("\r", " ");
+        // Properly escape the userMessage for JSON
+        String sanitizedMessage = userMessage
+            .replace("\\", "\\\\") // Escape backslashes
+            .replace("\"", "\\\"") // Escape double quotes
+            .replace("\n", " ")    // Replace newlines with spaces
+            .replace("\r", " ");   // Replace carriage returns with spaces
+
         String payload = String.format(
             "{\"model\": \"llama3\", \"prompt\": \"%s\", \"stream\": false}",
-            sanitizedMessage.replace("\"", "\\\"")
+            sanitizedMessage
         );
 
         try (OutputStream os = connection.getOutputStream()) {
