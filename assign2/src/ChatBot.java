@@ -2,6 +2,7 @@ import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
+import java.net.MalformedURLException;
 import java.nio.charset.StandardCharsets;
 import java.net.URISyntaxException;
 import java.net.Socket;
@@ -41,50 +42,58 @@ public class ChatBot extends ChatClient {
     }
 
     private String getOllamaResponse(String userMessage) {
+    try {
+        URL url = null;
         try {
-            URL url = new URL("http://localhost:11434/api/generate");
-            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-            connection.setRequestMethod("POST");
-            connection.setRequestProperty("Content-Type", "application/json");
-            connection.setDoOutput(true);
-
-            // Sanitize the userMessage by replacing newline characters with spaces
-            String sanitizedMessage = userMessage.replace("\n", " ").replace("\r", " ");
-            String payload = String.format(
-                "{\"model\": \"llama3\", \"prompt\": \"%s\", \"stream\": false}",
-                sanitizedMessage.replace("\"", "\\\"")
-            );
-
-            try (OutputStream os = connection.getOutputStream()) {
-                os.write(payload.getBytes(StandardCharsets.UTF_8));
-                os.flush();
-            }
-
-            int status = connection.getResponseCode();
-            System.out.println("Response Status: " + status); // Log the status
-
-            if (status == 200) {
-                try (BufferedReader br = new BufferedReader(
-                    new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                    StringBuilder response = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        response.append(line);
-                    }
-                    return parseResponse(response.toString());
-                }
-            } else {
-                System.out.println("⚠️ Ollama API error: " + status);
-                try (BufferedReader br = new BufferedReader(
-                        new InputStreamReader(connection.getErrorStream(), StandardCharsets.UTF_8))) {
-                    br.lines().forEach(System.out::println);
-                }
-            }
-        } catch (IOException e) {
-            System.out.println("❌ Connection error: " + e.getMessage());
+            URI uri = URI.create("http://localhost:11434/api/generate"); // Declare uri here
+            url = uri.toURL();
+        } catch (MalformedURLException e) {
+            e.printStackTrace(); // or handle appropriately
         }
-        return null;
+
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        connection.setRequestMethod("POST");
+        connection.setRequestProperty("Content-Type", "application/json");
+        connection.setDoOutput(true);
+
+        // Sanitize the userMessage by replacing newline characters with spaces
+        String sanitizedMessage = userMessage.replace("\n", " ").replace("\r", " ");
+        String payload = String.format(
+            "{\"model\": \"llama3\", \"prompt\": \"%s\", \"stream\": false}",
+            sanitizedMessage.replace("\"", "\\\"")
+        );
+
+        try (OutputStream os = connection.getOutputStream()) {
+            os.write(payload.getBytes(StandardCharsets.UTF_8));
+            os.flush();
+        }
+
+        int status = connection.getResponseCode();
+        System.out.println("Response Status: " + status); // Log the status
+
+        if (status == 200) {
+            try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                StringBuilder response = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) {
+                    response.append(line);
+                }
+                return parseResponse(response.toString());
+            }
+        } else {
+            System.out.println("⚠️ Ollama API error: " + status);
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(connection.getErrorStream(), StandardCharsets.UTF_8))) {
+                br.lines().forEach(System.out::println);
+            }
+        }
+    } catch (IOException e) {
+        System.out.println("❌ Connection error: " + e.getMessage());
+        return "❌ Connection error: " + e.getMessage();
     }
+    return null;
+}
 
     private String parseResponse(String jsonResponse) {
         try {
