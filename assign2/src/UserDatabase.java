@@ -21,9 +21,10 @@ public class UserDatabase {
                 try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
-                        String[] parts = line.split(":");
-                        if (parts.length == 2) {
-                            users.put(parts[0], new User(parts[0], parts[1]));
+                        String[] parts = line.split(":", 3);
+                        if (parts.length == 3) {
+                            String saltAndHash = parts[1] + ":" + parts[2];
+                            users.put(parts[0], new User(parts[0], saltAndHash));
                         }
                     }
                     System.out.println("Loaded " + users.size() + " users from file");

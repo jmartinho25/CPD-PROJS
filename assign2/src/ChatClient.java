@@ -76,7 +76,12 @@ public class ChatClient {
             System.out.println("🔵 Connected to server!");
 
             // Handle authentication
-            boolean authenticated = handleAuthentication(in, out, scanner);
+            boolean authenticated = false;
+            try {
+                authenticated = handleAuthentication(in, out, scanner);
+            } catch (IOException e) {
+                System.out.println("❌ Error during authentication: " + e.getMessage());
+            }
 
             if (!authenticated) {
                 System.out.println("❌ Authentication failed. Disconnecting.");
@@ -142,6 +147,9 @@ public class ChatClient {
                     if (userMsg.equals("/quit")) {
                         connected = false;
                     }
+                    if (userMsg.trim().equals("/logout")){
+                        connected = false;
+                    }
                 } catch (IOException e) {
                     System.out.println("❌ Error connecting to server: " + e.getMessage());
                     connected = false;
@@ -155,41 +163,62 @@ public class ChatClient {
     }
 
     private static boolean handleAuthentication(BufferedReader in, BufferedWriter out, Scanner scanner) throws IOException {
-        // Read the welcome message and options
-        String line;
 
-        while ((line = in.readLine()) != null) {
-            System.out.println(line);
-            if (line.contains("Enter your choice:")) {
-                break;
+        boolean authenticated = false;
+
+        while (!authenticated) {
+            // Read the welcome message and options
+            String line;
+
+            while ((line = in.readLine()) != null) {
+                System.out.println(line);
+
+                // Check for maximum attempts message
+                if (line.contains("Maximum authentication attempts reached")) {
+                    return false;
+                }
+
+                // Stop reading when we get to the choice prompt
+                if (line.contains("Enter your choice:")) {
+                    break;
+                }
             }
 
-        }
+            String choice = scanner.nextLine();
+            out.write(choice + "\n");
+            out.flush();
 
-        String choice = scanner.nextLine();
-        out.write(choice + "\n");
-        out.flush();
+            // Invalid option
+            if (!choice.equals("1") && !choice.equals("2")) {
+                String errorMsg = in.readLine();
+                System.out.println(errorMsg);
+                if (errorMsg.contains("Disconnecting")) {
+                    return false;
+                }
+                continue; // Try again
+            }
 
-        // Invalid option
-        if (!choice.equals("1") && !choice.equals("2")) {
             System.out.println(in.readLine());
-            return false;
+            String username = scanner.nextLine();
+            out.write(username + "\n");
+            out.flush();
+
+            System.out.println(in.readLine());
+            String password = scanner.nextLine();
+            out.write(password + "\n");
+            out.flush();
+
+            // Read authentication result
+            String result = in.readLine();
+            System.out.println(result);
+
+            if (result.contains("successful")) {
+                authenticated = true;
+            } else if (result.contains("Disconnecting")) {
+                return false;
+            }
         }
 
-        System.out.println(in.readLine());
-        String username = scanner.nextLine();
-        out.write(username + "\n");
-        out.flush();
-
-        System.out.println(in.readLine());
-        String password = scanner.nextLine();
-        out.write(password + "\n");
-        out.flush();
-
-        // Read authentication result
-        String result = in.readLine();
-        System.out.println(result);
-
-        return result.contains("successful");
+        return authenticated;
     }
 }
