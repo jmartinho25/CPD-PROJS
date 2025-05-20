@@ -11,6 +11,15 @@ public class ChatClient {
     private String username;
     private ChatRoom currentRoom;
     private volatile boolean markedForRemoval = false;
+    private boolean authenticating = false;
+    
+    public void setAuthenticating(boolean authenticating) {
+        this.authenticating = authenticating;
+    }
+    
+    public boolean isAuthenticating() {
+        return authenticating;
+    }
 
     // Constructor for server-side client objects
     public ChatClient(Socket socket, String username) throws IOException {
@@ -144,11 +153,26 @@ public class ChatClient {
                     // Reset timeout
                     socket.setSoTimeout(0);
 
-                    if (userMsg.equals("/quit")) {
+                    if (userMsg.trim().equals("/quit")) {
                         connected = false;
                     }
-                    if (userMsg.trim().equals("/logout")){
-                        connected = false;
+                    if (userMsg.trim().equals("/logout")) {
+                        authenticated = false;
+
+                        // Wait for server's authentication prompt and handle it
+                        try {
+                            authenticated = handleAuthentication(in, out, scanner);
+
+                            if (!authenticated) {
+                                System.out.println("❌ Re-authentication failed. Disconnecting.");
+                                connected = false;
+                            } else {
+                                System.out.println("✅ Re-authentication successful!");
+                            }
+                        } catch (IOException e) {
+                            System.out.println("❌ Error during re-authentication: " + e.getMessage());
+                            connected = false;
+                        }
                     }
                 } catch (IOException e) {
                     System.out.println("❌ Error connecting to server: " + e.getMessage());
