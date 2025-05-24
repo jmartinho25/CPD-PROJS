@@ -73,7 +73,8 @@ This implementation focuses on robust concurrency management:
   - `ChatBot.java`: Implements a AI bot for automatic responses.
   - `User.java`: Represents a user in the chat system.
   - `UserDatabase.java`: Manages user data and authentication.
-- `users.dat`: File to store user information.
+  - `SSLContextProvider.java`: Provides SSL context for secure communication.
+- `users.dat`: Encrypted file to store user information (which is hashed using PBKDF2).
 - `doc/`: Directory for documentation.
 
 ## Next Steps

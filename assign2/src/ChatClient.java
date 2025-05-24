@@ -248,13 +248,13 @@ public class ChatClient {
             }
         } catch (Exception e){
             System.out.println("❌ Error connecting to server: " + e.getMessage());
-            e.printStackTrace();
         }
     }
 
     private static boolean handleAuthentication(BufferedReader in, BufferedWriter out, Scanner scanner) throws IOException {
 
         boolean authenticated = false;
+        boolean retry = false;
         while (!authenticated) {
             // Read the welcome message and options
             String line;
@@ -266,6 +266,10 @@ public class ChatClient {
                 if (line.contains("Maximum authentication attempts reached")) {
                     return false;
                 }
+                // Check for retry message
+                if (line.contains("Please try again")) {
+                    break;
+                }
 
                 // Stop reading when we get to the choice prompt
                 if (line.contains("Enter your choice:")) {
@@ -273,20 +277,21 @@ public class ChatClient {
                 }
             }
 
-            String choice = scanner.nextLine();
-            out.write(choice + "\n");
-            out.flush();
+            if(!retry) {
+                String choice = scanner.nextLine();
+                out.write(choice + "\n");
+                out.flush();
 
-            // Invalid option
-            if (!choice.equals("1") && !choice.equals("2")) {
-                String errorMsg = in.readLine();
-                System.out.println(errorMsg);
-                if (errorMsg.contains("Disconnecting")) {
-                    return false;
+                // Invalid option
+                if (!choice.equals("1") && !choice.equals("2")) {
+                    String errorMsg = in.readLine();
+                    System.out.println(errorMsg);
+                    if (errorMsg.contains("Disconnecting")) {
+                        return false;
+                    }
+                    continue; // Try again
                 }
-                continue; // Try again
             }
-
             System.out.println(in.readLine());
             String username = scanner.nextLine();
             out.write(username + "\n");
@@ -306,6 +311,7 @@ public class ChatClient {
             } else if (result.contains("Disconnecting")) {
                 return false;
             }
+            retry = true;
         }
 
         return authenticated;
