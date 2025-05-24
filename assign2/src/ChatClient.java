@@ -1,6 +1,7 @@
 import java.io.*;
 import java.net.Socket;
 import java.util.Scanner;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class ChatClient {
     private static final String SERVER_IP = "127.0.0.1";
@@ -11,6 +12,7 @@ public class ChatClient {
     private String username;
     private ChatRoom currentRoom;
     private volatile boolean markedForRemoval = false;
+    private final ReentrantLock clientLock = new ReentrantLock();
     private boolean authenticating = false;
     
     public void setAuthenticating(boolean authenticating) {
@@ -58,12 +60,22 @@ public class ChatClient {
         this.currentRoom = room;
     }
 
-    public synchronized void markForRemoval(boolean marked) {
-        this.markedForRemoval = marked;
+    public void markForRemoval(boolean marked) {
+        clientLock.lock();
+        try {
+            this.markedForRemoval = marked;
+        } finally {
+            clientLock.unlock();
+        }
     }
 
-    public synchronized boolean isMarkedForRemoval() {
-        return this.markedForRemoval;
+    public boolean isMarkedForRemoval() {
+        clientLock.lock();
+        try {
+            return this.markedForRemoval;
+        } finally {
+            clientLock.unlock();
+        }
     }
 
     // Function to compare two different clients
@@ -101,6 +113,7 @@ public class ChatClient {
 
             // Use a volatile boolean to track connection status across threads
             final boolean[] connectionLost = new boolean[] { false };
+            final ReentrantLock connectionLock = new ReentrantLock();
 
             // Thread to listen for messages from the server
             Thread listener = new Thread(() -> {
@@ -110,14 +123,20 @@ public class ChatClient {
                         System.out.println(serverMsg);
                     }
                     // If we reach here, the server closed the connection gracefully
-                    synchronized (connectionLost) {
+                    connectionLock.lock();
+                    try {
                         connectionLost[0] = true;
+                    } finally {
+                        connectionLock.unlock();
                     }
                     System.out.println("❌ Connection to server closed.");
                     System.exit(0); // Immediately exit the application when connection is lost
                 } catch (IOException e) {
-                    synchronized (connectionLost) {
+                    connectionLock.lock();
+                    try {
                         connectionLost[0] = true;
+                    } finally {
+                        connectionLock.unlock();
                     }
                     System.out.println("❌ Connection to server lost: " + e.getMessage());
                     System.exit(0); // Immediately exit the application when connection error occurs
@@ -130,10 +149,16 @@ public class ChatClient {
             boolean connected = true;
             while (connected) {
                 // Check connection status before processing
-                synchronized (connectionLost) {
-                    if (connectionLost[0]) {
-                        break;
-                    }
+                connectionLock.lock();
+                boolean isLost;
+                try {
+                    isLost = connectionLost[0];
+                } finally {
+                    connectionLock.unlock();
+                }
+                
+                if (isLost) {
+                    break;
                 }
                 
                 try {
