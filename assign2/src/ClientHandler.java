@@ -173,11 +173,14 @@ public class ClientHandler {
                             default:
                                 out.write("Invalid option. Please try again.\n");
                                 out.flush();
+                                continue;
                         }
                     }
 
                     if (username == null && attempts < maxAttempts) {
-                        out.write("Authentication failed. Please try again.\n\n");
+                        out.write("Authentication failed.\n");
+                        out.write("Attempts left: " + (maxAttempts - attempts) + "\n");
+                        out.write("Please try again. \n");
                         out.flush();
                     }
                 } catch (SocketTimeoutException e) {
