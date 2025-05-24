@@ -11,7 +11,7 @@ This project is part of the second assignment for the CPD course. The main objec
 - **Message Validation**: The server validates messages before processing them.
 - **Chat Rooms**: Users can create and join different chat rooms.
 - **Command System**: Support for commands like /join, /leave, /list, and /help.
-- **Concurrency Management**: Custom implementation of thread-safe collections using ReentrantReadWriteLock.
+- **Concurrency Management**: Custom implementation of thread-safe collections using explicit locks from java.util.concurrent.locks instead of synchronized methods or thread-safe collections.
 - **Client Timeout Handling**: Detection and cleanup of disconnected clients.
 
 ## How to Run
@@ -51,7 +51,8 @@ This project is part of the second assignment for the CPD course. The main objec
 
 ## Concurrency Implementation
 This implementation focuses on robust concurrency management:
-- Uses `ReadWriteLock` from `java.util.concurrent.locks` for thread-safe access to shared collections
+- Uses `ReadWriteLock` and `ReentrantLock` from `java.util.concurrent.locks` for thread-safe access to shared collections
+- Avoids using `synchronized` keyword or thread-safe collections from `java.util.concurrent`
 - Implements fine-grained locking with read locks for operations that don't modify data
 - Uses write locks for operations that modify shared data
 - Employs Java virtual threads to minimize thread overhead

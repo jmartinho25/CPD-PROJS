@@ -5,8 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class ClientHandler {
+
+    private static final ReentrantLock validationLock = new ReentrantLock();
 
     public static void handle(Socket socket, Map<String, ChatRoom> rooms, Map<Socket, ChatClient> clients, 
                              ReadWriteLock roomsLock, ReadWriteLock clientsLock) throws IOException {
@@ -201,35 +204,40 @@ public class ClientHandler {
 
     // Validates the message and returns a specific error message if invalid, or null if the message is valid.
     private static String getValidationError(String message) {
-        // Empty or null message
-        if (message == null || message.trim().isEmpty()) {
-            System.out.println("❌ Invalid message: empty or null");
-            return "Message cannot be empty";
-        }
-        
-        // Messages that are too long (above a reasonable limit)
-        if (message.length() > 1000) {
-            System.out.println("❌ Invalid message: exceeds maximum length of 1000 characters");
-            return "Message exceeds maximum allowed length";
-        }
-        
-        // Messages with non-printable characters
-        if (message.chars().anyMatch(c -> (c < 32 && c != 9 && c != 10 && c != 13) || c == 127)) {
-            System.out.println("❌ Invalid message: contains disallowed characters");
-            return "Message contains disallowed characters";
-        }
-        
-        // Check if the message contains inappropriate content (simple example)
-        String[] forbiddenWords = {"badword1", "badword2", "inappropriate_content"};
-        for (String word : forbiddenWords) {
-            if (message.toLowerCase().contains(word.toLowerCase())) {
-                System.out.println("❌ Invalid message: contains inappropriate content");
-                return "Message contains inappropriate content";
+        validationLock.lock();
+        try {
+            // Empty or null message
+            if (message == null || message.trim().isEmpty()) {
+                System.out.println("❌ Invalid message: empty or null");
+                return "Message cannot be empty";
             }
-        }
             
-        // Message is valid
-        return null;
+            // Messages that are too long (above a reasonable limit)
+            if (message.length() > 1000) {
+                System.out.println("❌ Invalid message: exceeds maximum length of 1000 characters");
+                return "Message exceeds maximum allowed length";
+            }
+            
+            // Messages with non-printable characters
+            if (message.chars().anyMatch(c -> (c < 32 && c != 9 && c != 10 && c != 13) || c == 127)) {
+                System.out.println("❌ Invalid message: contains disallowed characters");
+                return "Message contains disallowed characters";
+            }
+            
+            // Check if the message contains inappropriate content (simple example)
+            String[] forbiddenWords = {"badword1", "badword2", "inappropriate_content"};
+            for (String word : forbiddenWords) {
+                if (message.toLowerCase().contains(word.toLowerCase())) {
+                    System.out.println("❌ Invalid message: contains inappropriate content");
+                    return "Message contains inappropriate content";
+                }
+            }
+                
+            // Message is valid
+            return null;
+        } finally {
+            validationLock.unlock();
+        }
     }
     
 }
