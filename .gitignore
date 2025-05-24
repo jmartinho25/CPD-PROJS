@@ -4,3 +4,7 @@
 /assign1/output/*
 /assign1/build/*
 /assign2/build
+
+assign2/out/
+
+assign2/.idea/

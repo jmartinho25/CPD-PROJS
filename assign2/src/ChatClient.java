@@ -13,6 +13,15 @@ public class ChatClient {
     private ChatRoom currentRoom;
     private volatile boolean markedForRemoval = false;
     private final ReentrantLock clientLock = new ReentrantLock();
+    private boolean authenticating = false;
+    
+    public void setAuthenticating(boolean authenticating) {
+        this.authenticating = authenticating;
+    }
+    
+    public boolean isAuthenticating() {
+        return authenticating;
+    }
 
     // Constructor for server-side client objects
     public ChatClient(Socket socket, String username) throws IOException {
@@ -86,20 +95,48 @@ public class ChatClient {
              Scanner scanner = new Scanner(System.in)) {
 
             System.out.println("🔵 Connected to server!");
-            System.out.print("Enter your username: ");
-            String username = scanner.nextLine();
-            out.write(username + "\n");
-            out.flush();
+
+            // Handle authentication
+            boolean authenticated = false;
+            try {
+                authenticated = handleAuthentication(in, out, scanner);
+            } catch (IOException e) {
+                System.out.println("❌ Error during authentication: " + e.getMessage());
+            }
+
+            if (!authenticated) {
+                System.out.println("❌ Authentication failed. Disconnecting.");
+                return;
+            }
+
+            System.out.println("✅ Authentication successful!");
 
             // Use a volatile boolean to track connection status across threads
             final boolean[] connectionLost = new boolean[] { false };
             final ReentrantLock connectionLock = new ReentrantLock();
+            final ReentrantLock reauthLock = new ReentrantLock();
 
             // Thread to listen for messages from the server
             Thread listener = new Thread(() -> {
                 try {
                     String serverMsg;
                     while ((serverMsg = in.readLine()) != null) {
+                        if (serverMsg.equals("REAUTHENTICATE")) {
+                            // Handle re-authentication
+                            reauthLock.lock();
+                            try {
+                                System.out.println("🔄 Re-authentication required. Please log in again.");
+                                if (!handleAuthentication(in, out, scanner)) {
+                                    System.out.println("❌ Re-authentication failed. Disconnecting.");
+                                    connectionLost[0] = true;
+                                    break;
+                                }
+                                System.out.println("✅ Re-authentication successful!");
+                            } finally {
+                                reauthLock.unlock();
+                            }
+                            continue; // Skip printing the REAUTH message
+                        }
                         System.out.println(serverMsg);
                     }
                     // If we reach here, the server closed the connection gracefully
@@ -146,20 +183,29 @@ public class ChatClient {
                     if (socket.isClosed() || !socket.isConnected()) {
                         throw new IOException("Connection closed");
                     }
-                    
-                    String userMsg = scanner.nextLine();
-                    
-                    // Set a short timeout to detect connection issues faster
-                    socket.setSoTimeout(2000);
-                    
-                    out.write(userMsg + "\n");
-                    out.flush();
-                    
-                    // Reset timeout
-                    socket.setSoTimeout(0);
+                    if (!reauthLock.isLocked()) {
+                        String userMsg = scanner.nextLine();
 
-                    if (userMsg.equals("/quit")) {
-                        connected = false;
+                        // Set a short timeout to detect connection issues faster
+                        socket.setSoTimeout(2000);
+
+                        out.write(userMsg + "\n");
+                        out.flush();
+
+                        // Reset timeout
+                        socket.setSoTimeout(0);
+
+                        if (userMsg.trim().equals("/quit")) {
+                            connected = false;
+                        }
+
+                    } else {
+                        // Re-authentication is in progress, wait a bit before checking again
+                        try {
+                            Thread.sleep(100);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
                     }
                 } catch (IOException e) {
                     System.out.println("❌ Error connecting to server: " + e.getMessage());
@@ -171,5 +217,64 @@ public class ChatClient {
         } catch (IOException e) {
             System.out.println("❌ Error connecting to server: " + e.getMessage());
         }
+    }
+
+    private static boolean handleAuthentication(BufferedReader in, BufferedWriter out, Scanner scanner) throws IOException {
+
+        boolean authenticated = false;
+        while (!authenticated) {
+            // Read the welcome message and options
+            String line;
+
+            while ((line = in.readLine()) != null) {
+                System.out.println(line);
+
+                // Check for maximum attempts message
+                if (line.contains("Maximum authentication attempts reached")) {
+                    return false;
+                }
+
+                // Stop reading when we get to the choice prompt
+                if (line.contains("Enter your choice:")) {
+                    break;
+                }
+            }
+
+            String choice = scanner.nextLine();
+            out.write(choice + "\n");
+            out.flush();
+
+            // Invalid option
+            if (!choice.equals("1") && !choice.equals("2")) {
+                String errorMsg = in.readLine();
+                System.out.println(errorMsg);
+                if (errorMsg.contains("Disconnecting")) {
+                    return false;
+                }
+                continue; // Try again
+            }
+
+            System.out.println(in.readLine());
+            String username = scanner.nextLine();
+            out.write(username + "\n");
+            out.flush();
+
+            System.out.println(in.readLine());
+            String password = scanner.nextLine();
+            out.write(password + "\n");
+            out.flush();
+
+            // Read authentication result
+            String result = in.readLine();
+            System.out.println(result);
+
+            if (result.contains("successful")) {
+                authenticated = true;
+            } else if (result.contains("Disconnecting")) {
+                return false;
+            }
+        }
+
+        return authenticated;
     }
 }

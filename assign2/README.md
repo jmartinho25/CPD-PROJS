@@ -66,7 +66,10 @@ This implementation focuses on robust concurrency management:
   - `ChatClient.java`: Implementation of the chat client.
   - `ClientHandler.java`: Manages communication with each client.
   - `ChatRoom.java`: Manages chat rooms and message broadcasting.
-- `users.txt`: File to store user information (to be implemented).
+  - `ChatBot.java`: Implements a AI bot for automatic responses.
+  - `User.java`: Represents a user in the chat system.
+  - `UserDatabase.java`: Manages user data and authentication.
+- `users.dat`: File to store user information.
 - `doc/`: Directory for documentation.
 
 ## Next Steps

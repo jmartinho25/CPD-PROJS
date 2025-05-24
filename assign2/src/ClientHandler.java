@@ -1,3 +1,4 @@
+import javax.security.sasl.AuthenticationException;
 import java.io.*;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -10,32 +11,24 @@ import java.util.concurrent.locks.ReentrantLock;
 public class ClientHandler {
 
     private static final ReentrantLock validationLock = new ReentrantLock();
-
-    public static void handle(Socket socket, Map<String, ChatRoom> rooms, Map<Socket, ChatClient> clients, 
-                             ReadWriteLock roomsLock, ReadWriteLock clientsLock) throws IOException {
+    public static void handle(Socket socket, Map<String, ChatRoom> rooms, Map<Socket, ChatClient> clients,
+                              ReadWriteLock roomsLock, ReadWriteLock clientsLock, UserDatabase userDatabase) throws IOException {
         // Set a timeout to avoid blocking operations from hanging indefinitely
         socket.setSoTimeout(30000); // 30 seconds timeout
         
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
-        /*out.write("Welcome to the chat server!\n");
-        out.write("Please enter your username: ");
-        out.flush();*/
+        out.write("Welcome to the chat server!\n");
+        out.write("1. Login\n");
+        out.write("2. Register\n");
+        out.flush();
 
-        String username;
-        try {
-            username = in.readLine();
-            if (username == null || username.trim().isEmpty()) {
-                out.write("Invalid username. Disconnecting.\n");
-                out.flush();
-                return;
-            }
-        } catch (SocketTimeoutException e) {
-            out.write("Timeout waiting for username. Disconnecting.\n");
-            out.flush();
-            return;
-        }
+        String username = null;
+
+        username = authentication(userDatabase, username, out, in);
+
+        if (username == null) return;
 
         ChatClient client = new ChatClient(socket, username);
         
@@ -73,38 +66,64 @@ public class ClientHandler {
             
             while ((message = in.readLine()) != null) {
                 final String currentMessage = message; // Make final for use in virtual thread
-                
                 // Create a virtual thread for message processing to avoid blocking I/O
-                Thread.startVirtualThread(() -> {
+                String finalUsername = username;
+                if (!client.isAuthenticating()) {
+                    Thread.startVirtualThread(() -> {
+                        try {
+                            System.out.println("📩 Message received from " + finalUsername + ": " + currentMessage);
+
+                            // Check if the message is valid and get specific error message if not
+                            String validationError = getValidationError(currentMessage);
+                            if (validationError != null) {
+                                out.write("⚠️ Invalid message: " + validationError + "\n");
+                                out.flush();
+                                return;
+                            }
+
+                            // Handle commands
+                            if (currentMessage.startsWith("/")) {
+                                handleCommand(currentMessage, client, rooms, out, roomsLock, userDatabase, in);
+                                return;
+                            }
+
+                            // Send the message to all clients in the same room
+                            if (client.getCurrentRoom() != null) {
+                                client.getCurrentRoom().broadcastMessage(client, currentMessage);
+                            } else {
+                                out.write("You are not in any room. Use /join <room> to join a room.\n");
+                                out.flush();
+                            }
+                        } catch (IOException e) {
+                            System.out.println("⚠️ Error processing message from " + finalUsername + ": " + e.getMessage());
+                            client.markForRemoval(true);
+                        }
+                    });
+                }else{
                     try {
-                        System.out.println("📩 Message received from " + username + ": " + currentMessage);
-
-                        // Check if the message is valid and get specific error message if not
-                        String validationError = getValidationError(currentMessage);
-                        if (validationError != null) {
-                            out.write("⚠️ Invalid message: " + validationError + "\n");
-                            out.flush();
-                            return;
-                        }
-
-                        // Handle commands
-                        if (currentMessage.startsWith("/")) {
-                            handleCommand(currentMessage, client, rooms, out, roomsLock);
-                            return;
-                        }
-
-                        // Send the message to all clients in the same room
-                        if (client.getCurrentRoom() != null) {
-                            client.getCurrentRoom().broadcastMessage(client, currentMessage);
+                        out.write("1. Login\n");
+                        out.write("2. Register\n");
+                        out.flush();
+                        String newUsername = authentication(userDatabase, null, out, in);
+                        if (newUsername == null) {
+                            client.markForRemoval(true);
                         } else {
-                            out.write("You are not in any room. Use /join <room> to join a room.\n");
+                            client.setUsername(newUsername);
+                            client.setAuthenticating(false);
+                            username = newUsername; // Update the username in the main thread
+                            System.out.println("✅ Client re-authenticated as " + newUsername);
+
+                            // Send welcome message after successful re-authentication
+                            out.write("\nWelcome back as " + newUsername + "!\n");
+                            out.write("Type '/join <room>' to join a room or '/help' for available commands.\n");
                             out.flush();
                         }
                     } catch (IOException e) {
-                        System.out.println("⚠️ Error processing message from " + username + ": " + e.getMessage());
+                        System.out.println("⚠️ Error during re-authentication: " + e.getMessage());
                         client.markForRemoval(true);
                     }
-                });
+                }
+
             }
         } catch (IOException e) {
             System.out.println("⚠️ Client disconnected unexpectedly: " + e.getMessage());
@@ -127,9 +146,127 @@ public class ClientHandler {
         }
     }
 
+    private static String authentication(UserDatabase userDatabase, String username, BufferedWriter out, BufferedReader in) {
+        int maxAttempts = 3;  // Maximum number of authentication attempts
+        int attempts = 0;
+        String choice = null;
+
+        try{
+            while (username == null && attempts < maxAttempts) {
+                attempts++;
+
+                try {
+                    if (choice == null || (!choice.trim().equals("1") && !choice.trim().equals("2"))) {
+                        out.write("Enter your choice: \n");
+                        out.flush();
+                        choice = in.readLine();
+                    }
+
+                    if (choice != null) {
+                        switch (choice.trim()) {
+                            case "1":
+                                username = handleLogin(in, out, userDatabase);
+                                break;
+                            case "2":
+                                username = handleRegistration(in, out, userDatabase);
+                                break;
+                            default:
+                                out.write("Invalid option. Please try again.\n");
+                                out.flush();
+                        }
+                    }
+
+                    if (username == null && attempts < maxAttempts) {
+                        out.write("Authentication failed. Please try again.\n\n");
+                        out.flush();
+                    }
+                } catch (SocketTimeoutException e) {
+                    System.out.println("⚠️ Login timeout: " + e.getMessage());
+                    out.write("Login timeout. Disconnecting.\n");
+                    out.flush();
+                    return null;
+                }
+            }
+
+            if (username == null) {
+                out.write("Maximum authentication attempts reached. Disconnecting.\n");
+                out.flush();
+                return null;
+            }
+        } catch (IOException e) {
+            System.out.println("I/O error during login: " + e.getMessage());
+            return null;
+        }
+        return username;
+    }
+
+    private static String handleRegistration(BufferedReader in, BufferedWriter out, UserDatabase userDatabase) throws IOException {
+        out.write("Choose a username:\n");
+        out.flush();
+        String username = in.readLine();
+
+        if (username == null || username.trim().isEmpty()) {
+            out.write("Invalid username. Disconnecting.\n");
+            out.flush();
+            return null;
+        }
+
+        if (userDatabase.userExists(username)) {
+            out.write("Username already exists. Disconnecting.\n");
+            out.flush();
+            return null;
+        }
+
+        out.write("Choose a password:\n");
+        out.flush();
+        String password = in.readLine();
+
+        if (password == null || password.trim().isEmpty()) {
+            out.write("Invalid password. Disconnecting.\n");
+            out.flush();
+            return null;
+        }
+
+        if (userDatabase.registerUser(username, password)) {
+            out.write("Registration successful! You are now logged in.\n");
+            out.flush();
+            return username;
+        } else {
+            out.write("Registration failed. Disconnecting.\n");
+            out.flush();
+            return null;
+        }
+    }
+
+    private static String handleLogin(BufferedReader in, BufferedWriter out, UserDatabase userDatabase) throws IOException {
+        out.write("Username:\n");
+        out.flush();
+        String username = in.readLine();
+
+        out.write("Password:\n");
+        out.flush();
+        String password = in.readLine();
+
+        if (username == null || password == null || username.trim().isEmpty() || password.trim().isEmpty()) {
+            out.write("Invalid credentials.\n");
+            out.flush();
+            return null;
+        }
+
+        if (userDatabase.authenticateUser(username, password)) {
+            out.write("Login successful!\n");
+            out.flush();
+            return username;
+        } else {
+            out.write("Invalid username or password. \n");
+            out.flush();
+            return null;
+        }
+    }
+
     // Function to handle client commands
-    private static void handleCommand(String message, ChatClient client, Map<String, ChatRoom> rooms, 
-                                    BufferedWriter out, ReadWriteLock roomsLock) throws IOException {
+    private static void handleCommand(String message, ChatClient client, Map<String, ChatRoom> rooms,
+                                      BufferedWriter out, ReadWriteLock roomsLock, UserDatabase userDatabase, BufferedReader in) throws IOException {
         String[] parts = message.split("\\s+", 2); // Split command and arguments
         String command = parts[0].substring(1).toLowerCase(); 
 
@@ -200,6 +337,7 @@ public class ClientHandler {
                 out.write("/join <room> - Join a chat room\n");
                 out.write("/leave - Leave the current room\n");
                 out.write("/list - List all available rooms\n");
+                out.write("/logout - Logout from the current user\n");
                 out.write("/quit - Disconnect from the server\n");
                 out.write("/bot - Start an AI chat bot in the current room\n");
                 out.flush();
@@ -207,7 +345,18 @@ public class ClientHandler {
                 
             case "quit":
                 throw new IOException("Client requested disconnect");
-                
+
+            case "logout":
+                System.out.println("⚠️ Client requested logout ");
+                if (client.getCurrentRoom() != null) {
+                    client.getCurrentRoom().removeClient(client);
+                    client.setCurrentRoom(null);
+                }
+                client.setAuthenticating(true);
+                out.write("REAUTHENTICATE\n");
+                out.flush();
+                return;
+
             default:
                 out.write("Unknown command: " + command + ". Type /help for available commands.\n");
                 out.flush();

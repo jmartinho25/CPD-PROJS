@@ -12,7 +12,8 @@ public class ChatServer {
     // Using HashMap with explicit locking instead of ConcurrentHashMap
     private static final Map<String, ChatRoom> rooms = new HashMap<>();
     private static final Map<Socket, ChatClient> clients = new HashMap<>();
-    
+    private static final UserDatabase userDatabase = new UserDatabase();
+
     private static final ReadWriteLock roomsLock = new ReentrantReadWriteLock();
     private static final ReadWriteLock clientsLock = new ReentrantReadWriteLock();
 
@@ -37,7 +38,7 @@ public class ChatServer {
                 Thread.startVirtualThread(() -> {
                     try {
                         System.out.println("✅ New client connected: " + clientSocket.getInetAddress());
-                        ClientHandler.handle(clientSocket, rooms, clients, roomsLock, clientsLock);
+                        ClientHandler.handle(clientSocket, rooms, clients, roomsLock, clientsLock, userDatabase);
                     } catch (IOException e) {
                         System.out.println("⚠️ Error communicating with client: " + e.getMessage());
                     } finally {
