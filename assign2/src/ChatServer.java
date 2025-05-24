@@ -1,5 +1,7 @@
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLServerSocketFactory;
 import java.io.IOException;
-import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.HashMap;
 import java.util.Map;
@@ -8,7 +10,11 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 public class ChatServer {
     private static final int PORT = 12345;
-    
+    private static final String SERVER_KEYSTORE = "server.keystore";
+    private static final String SERVER_TRUSTSTORE = "server.truststore";
+    private static final String KEYSTORE_PASSWORD = "serverpass";
+    private static final String TRUSTSTORE_PASSWORD = "123456";
+
     // Using HashMap with explicit locking instead of ConcurrentHashMap
     private static final Map<String, ChatRoom> rooms = new HashMap<>();
     private static final Map<Socket, ChatClient> clients = new HashMap<>();
@@ -27,10 +33,22 @@ public class ChatServer {
     public static void main(String[] args) {
         System.out.println("🟢 Chat server running on port " + PORT);
 
-        // Start a maintenance thread to clean up disconnected clients
-        startMaintenanceThread();
 
-        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+        try {
+            // Get SSL context for the server
+            SSLContext sslContext = SSLContextProvider.getServerSSLContext(
+                    SERVER_KEYSTORE, KEYSTORE_PASSWORD, SERVER_TRUSTSTORE, TRUSTSTORE_PASSWORD);
+            SSLServerSocketFactory sslServerSocketFactory = sslContext.getServerSocketFactory();
+
+            // Create SSL server socket
+            SSLServerSocket serverSocket = (SSLServerSocket) sslServerSocketFactory.createServerSocket(PORT);
+
+            // Enable mutual authentication
+            serverSocket.setNeedClientAuth(true);
+
+            // Start a maintenance thread to clean up disconnected clients
+            startMaintenanceThread();
+
             while (true) {
                 Socket clientSocket = serverSocket.accept(); // Wait for clients
 
@@ -60,7 +78,7 @@ public class ChatServer {
                 });
             }
 
-        } catch (IOException e) {
+        } catch (Exception e) {
             System.out.println("❌ Error starting the server: " + e.getMessage());
         }
     }

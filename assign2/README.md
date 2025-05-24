@@ -20,7 +20,11 @@ This project is part of the second assignment for the CPD course. The main objec
    ```bash
    cd assign2
    ```
-3. Compile the code:
+3. Generate the certificates for secure communication:
+   ```bash
+   gen_keys.sh
+   ```
+4. Compile the code:
    ```bash
    javac -d build src/*.java
    ```
