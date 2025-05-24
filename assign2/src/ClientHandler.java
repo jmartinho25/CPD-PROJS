@@ -1,4 +1,3 @@
-import javax.security.sasl.AuthenticationException;
 import java.io.*;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -11,8 +10,10 @@ import java.util.concurrent.locks.ReentrantLock;
 public class ClientHandler {
 
     private static final ReentrantLock validationLock = new ReentrantLock();
+    
     public static void handle(Socket socket, Map<String, ChatRoom> rooms, Map<Socket, ChatClient> clients,
-                              ReadWriteLock roomsLock, ReadWriteLock clientsLock, UserDatabase userDatabase) throws IOException {
+                              ReadWriteLock roomsLock, ReadWriteLock clientsLock, UserDatabase userDatabase,
+                              TokenManager tokenManager) throws IOException {
         // Set a timeout to avoid blocking operations from hanging indefinitely
         socket.setSoTimeout(30000); // 30 seconds timeout
         
@@ -20,17 +21,54 @@ public class ClientHandler {
         BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
         out.write("Welcome to the chat server!\n");
-        out.write("1. Login\n");
-        out.write("2. Register\n");
         out.flush();
 
         String username = null;
+        String token = null;
+        boolean isReconnecting = false;
 
-        username = authentication(userDatabase, username, out, in);
+        // Check if client is reconnecting with a token
+        out.write("Do you have a reconnection token? (yes/no)\n");
+        out.flush();
+        String hasToken = in.readLine();
 
-        if (username == null) return;
+        if ("yes".equalsIgnoreCase(hasToken)) {
+            out.write("Please provide your token:\n");
+            out.flush();
+            token = in.readLine();
+            
+            // Validate token
+            username = tokenManager.validateToken(token);
+            if (username != null) {
+                out.write("Token validated. Welcome back, " + username + "!\n");
+                out.flush();
+                isReconnecting = true;
+            } else {
+                out.write("Invalid or expired token. Please authenticate.\n");
+                out.flush();
+                token = null; // Reset token as it's invalid
+            }
+        }
+        
+        // If not reconnecting with a valid token, proceed with regular authentication
+        if (!isReconnecting) {
+            out.write("1. Login\n");
+            out.write("2. Register\n");
+            out.flush();
+            
+            username = authentication(userDatabase, username, out, in);
+    
+            if (username == null) return;
+            
+            // Generate token for newly authenticated user
+            token = tokenManager.generateToken(username);
+            out.write("Your reconnection token: " + token + "\n");
+            out.write("Store this token to reconnect without re-authenticating.\n");
+            out.flush();
+        }
 
         ChatClient client = new ChatClient(socket, username);
+        client.setToken(token); // Store token in client object
         
         // Add client to global clients map
         clientsLock.writeLock().lock();
@@ -40,25 +78,39 @@ public class ClientHandler {
             clientsLock.writeLock().unlock();
         }
         
-        // Welcome message and instructions
-        out.write("\nWelcome, " + username + "! You are not in any chat room yet.\n");
-        out.write("Here are the available rooms:\n");
-        
-        // List available rooms
-        List<ChatRoom> roomsList;
-        roomsLock.readLock().lock();
-        try {
-            roomsList = new ArrayList<>(rooms.values());
-        } finally {
-            roomsLock.readLock().unlock();
+        // If reconnecting, check if user was in a room
+        if (isReconnecting) {
+            ChatRoom lastRoom = tokenManager.getUserLastRoom(token);
+            if (lastRoom != null) {
+                lastRoom.addClient(client);
+                client.setCurrentRoom(lastRoom);
+                out.write("\nYou have been reconnected to room: " + lastRoom.getName() + "\n");
+                out.flush();
+            }
         }
         
-        for (ChatRoom r : roomsList) {
-            out.write("- " + r.getName() + " (" + r.getClientCount() + " users)\n");
+        // If not in a room (either new login or reconnecting without room)
+        if (client.getCurrentRoom() == null) {
+            // Welcome message and instructions
+            out.write("\nWelcome, " + username + "! You are not in any chat room yet.\n");
+            out.write("Here are the available rooms:\n");
+            
+            // List available rooms
+            List<ChatRoom> roomsList;
+            roomsLock.readLock().lock();
+            try {
+                roomsList = new ArrayList<>(rooms.values());
+            } finally {
+                roomsLock.readLock().unlock();
+            }
+            
+            for (ChatRoom r : roomsList) {
+                out.write("- " + r.getName() + " (" + r.getClientCount() + " users)\n");
+            }
+            
+            out.write("\nType '/join <room>' to join a room or '/help' for available commands.\n");
+            out.flush();
         }
-        
-        out.write("\nType '/join <room>' to join a room or '/help' for available commands.\n");
-        out.flush();
 
         String message;
         try {
@@ -83,13 +135,18 @@ public class ClientHandler {
 
                             // Handle commands
                             if (currentMessage.startsWith("/")) {
-                                handleCommand(currentMessage, client, rooms, out, roomsLock, userDatabase, in);
+                                handleCommand(currentMessage, client, rooms, out, roomsLock, userDatabase, tokenManager, in);
                                 return;
                             }
 
                             // Send the message to all clients in the same room
                             if (client.getCurrentRoom() != null) {
                                 client.getCurrentRoom().broadcastMessage(client, currentMessage);
+                                
+                                // Update token with current room for reconnection
+                                if (client.getToken() != null) {
+                                    tokenManager.updateUserRoom(client.getToken(), client.getCurrentRoom());
+                                }
                             } else {
                                 out.write("You are not in any room. Use /join <room> to join a room.\n");
                                 out.flush();
@@ -99,7 +156,7 @@ public class ClientHandler {
                             client.markForRemoval(true);
                         }
                     });
-                }else{
+                } else {
                     try {
                         out.write("1. Login\n");
                         out.write("2. Register\n");
@@ -111,6 +168,15 @@ public class ClientHandler {
                             client.setUsername(newUsername);
                             client.setAuthenticating(false);
                             username = newUsername; // Update the username in the main thread
+                            
+                            // Generate new token
+                            token = tokenManager.generateToken(username);
+                            client.setToken(token);
+                            
+                            out.write("Your reconnection token: " + token + "\n");
+                            out.write("Store this token to reconnect without re-authenticating.\n");
+                            out.flush();
+                            
                             System.out.println("✅ Client re-authenticated as " + newUsername);
 
                             // Send welcome message after successful re-authentication
@@ -123,11 +189,15 @@ public class ClientHandler {
                         client.markForRemoval(true);
                     }
                 }
-
             }
         } catch (IOException e) {
             System.out.println("⚠️ Client disconnected unexpectedly: " + e.getMessage());
         } finally {
+            // Release token when client disconnects
+            if (token != null) {
+                tokenManager.releaseToken(token);
+            }
+            
             // Remove client from current room
             if (client.getCurrentRoom() != null) {
                 client.getCurrentRoom().removeClient(client);
@@ -266,7 +336,8 @@ public class ClientHandler {
 
     // Function to handle client commands
     private static void handleCommand(String message, ChatClient client, Map<String, ChatRoom> rooms,
-                                      BufferedWriter out, ReadWriteLock roomsLock, UserDatabase userDatabase, BufferedReader in) throws IOException {
+                                     BufferedWriter out, ReadWriteLock roomsLock, UserDatabase userDatabase, 
+                                     TokenManager tokenManager, BufferedReader in) throws IOException {
         String[] parts = message.split("\\s+", 2); // Split command and arguments
         String command = parts[0].substring(1).toLowerCase(); 
 
@@ -288,6 +359,12 @@ public class ClientHandler {
                 ChatRoom room = ChatServer.getOrCreateRoom(roomName);
                 room.addClient(client);
                 client.setCurrentRoom(room);
+                
+                // Update token with current room
+                if (client.getToken() != null) {
+                    tokenManager.updateUserRoom(client.getToken(), room);
+                }
+                
                 out.write("You have joined room: " + roomName + "\n");
                 out.flush();
                 break;
@@ -297,6 +374,12 @@ public class ClientHandler {
                     String currentRoom = client.getCurrentRoom().getName();
                     client.getCurrentRoom().removeClient(client);
                     client.setCurrentRoom(null);
+                    
+                    // Update token with null room
+                    if (client.getToken() != null) {
+                        tokenManager.updateUserRoom(client.getToken(), null);
+                    }
+                    
                     out.write("You have left room: " + currentRoom + "\n");
                 } else {
                     out.write("You are not in any room.\n");
@@ -340,14 +423,36 @@ public class ClientHandler {
                 out.write("/logout - Logout from the current user\n");
                 out.write("/quit - Disconnect from the server\n");
                 out.write("/bot - Start an AI chat bot in the current room\n");
+                out.write("/token - Display your reconnection token\n");
+                out.flush();
+                break;
+                
+            case "token":
+                if (client.getToken() != null) {
+                    out.write("Your reconnection token: " + client.getToken() + "\n");
+                    out.write("Save this token to reconnect if your connection drops.\n");
+                } else {
+                    out.write("No token available. This should not happen.\n");
+                }
                 out.flush();
                 break;
                 
             case "quit":
+                // Release token when client quits
+                if (client.getToken() != null) {
+                    tokenManager.releaseToken(client.getToken());
+                }
                 throw new IOException("Client requested disconnect");
 
             case "logout":
                 System.out.println("⚠️ Client requested logout ");
+                
+                // Invalidate the token on logout
+                if (client.getToken() != null) {
+                    tokenManager.invalidateToken(client.getToken());
+                    client.setToken(null);
+                }
+                
                 if (client.getCurrentRoom() != null) {
                     client.getCurrentRoom().removeClient(client);
                     client.setCurrentRoom(null);

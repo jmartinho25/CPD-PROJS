@@ -19,6 +19,7 @@ public class ChatServer {
     private static final Map<String, ChatRoom> rooms = new HashMap<>();
     private static final Map<Socket, ChatClient> clients = new HashMap<>();
     private static final UserDatabase userDatabase = new UserDatabase();
+    private static final TokenManager tokenManager = new TokenManager();
 
     private static final ReadWriteLock roomsLock = new ReentrantReadWriteLock();
     private static final ReadWriteLock clientsLock = new ReentrantReadWriteLock();
@@ -32,7 +33,6 @@ public class ChatServer {
 
     public static void main(String[] args) {
         System.out.println("🟢 Chat server running on port " + PORT);
-
 
         try {
             // Get SSL context for the server
@@ -56,7 +56,7 @@ public class ChatServer {
                 Thread.startVirtualThread(() -> {
                     try {
                         System.out.println("✅ New client connected: " + clientSocket.getInetAddress());
-                        ClientHandler.handle(clientSocket, rooms, clients, roomsLock, clientsLock, userDatabase);
+                        ClientHandler.handle(clientSocket, rooms, clients, roomsLock, clientsLock, userDatabase, tokenManager);
                     } catch (IOException e) {
                         System.out.println("⚠️ Error communicating with client: " + e.getMessage());
                     } finally {
@@ -133,10 +133,17 @@ public class ChatServer {
                     } finally {
                         clientsLock.writeLock().unlock();
                     }
+                    
+                    // Clean up expired tokens
+                    tokenManager.cleanupExpiredTokens();
                 }
             } catch (InterruptedException e) {
                 System.out.println("Maintenance thread interrupted: " + e.getMessage());
             }
         });
+    }
+    
+    public static TokenManager getTokenManager() {
+        return tokenManager;
     }
 }

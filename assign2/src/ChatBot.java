@@ -3,18 +3,15 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.net.MalformedURLException;
-import java.nio.charset.StandardCharsets;
-import java.net.URISyntaxException;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 
 public class ChatBot extends ChatClient {
-    private final String botName;
-    private static final String OLLAMA_API_URL = "http://localhost:11434/api/generate";
+    private static final String OLLAMA_API_URL = "http://localhost:11434/api/generate"; // This is actually used in getOllamaResponse
     private String lastResponse;
 
     public ChatBot(String botName, Socket socket) throws IOException {
-        super(socket,botName); // Use the provided socket
-        this.botName = botName;
+        super(socket, botName); // Use the provided socket
     }
 
     public void respondToMessage(String message) {
