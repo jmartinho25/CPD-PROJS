@@ -8,3 +8,15 @@
 assign2/out/
 
 assign2/.idea/
+
+assign2/client.cer
+
+assign2/client.keystore
+
+assign2/client.truststore
+
+assign2/server.cer
+
+assign2/server.keystore
+
+assign2/server.truststore
