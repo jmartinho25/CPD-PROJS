@@ -114,12 +114,29 @@ public class ChatClient {
             // Use a volatile boolean to track connection status across threads
             final boolean[] connectionLost = new boolean[] { false };
             final ReentrantLock connectionLock = new ReentrantLock();
+            final ReentrantLock reauthLock = new ReentrantLock();
 
             // Thread to listen for messages from the server
             Thread listener = new Thread(() -> {
                 try {
                     String serverMsg;
                     while ((serverMsg = in.readLine()) != null) {
+                        if (serverMsg.equals("REAUTHENTICATE")) {
+                            // Handle re-authentication
+                            reauthLock.lock();
+                            try {
+                                System.out.println("🔄 Re-authentication required. Please log in again.");
+                                if (!handleAuthentication(in, out, scanner)) {
+                                    System.out.println("❌ Re-authentication failed. Disconnecting.");
+                                    connectionLost[0] = true;
+                                    break;
+                                }
+                                System.out.println("✅ Re-authentication successful!");
+                            } finally {
+                                reauthLock.unlock();
+                            }
+                            continue; // Skip printing the REAUTH message
+                        }
                         System.out.println(serverMsg);
                     }
                     // If we reach here, the server closed the connection gracefully
@@ -166,37 +183,28 @@ public class ChatClient {
                     if (socket.isClosed() || !socket.isConnected()) {
                         throw new IOException("Connection closed");
                     }
-                    
-                    String userMsg = scanner.nextLine();
-                    
-                    // Set a short timeout to detect connection issues faster
-                    socket.setSoTimeout(2000);
-                    
-                    out.write(userMsg + "\n");
-                    out.flush();
-                    
-                    // Reset timeout
-                    socket.setSoTimeout(0);
+                    if (!reauthLock.isLocked()) {
+                        String userMsg = scanner.nextLine();
 
-                    if (userMsg.trim().equals("/quit")) {
-                        connected = false;
-                    }
-                    if (userMsg.trim().equals("/logout")) {
-                        authenticated = false;
+                        // Set a short timeout to detect connection issues faster
+                        socket.setSoTimeout(2000);
 
-                        // Wait for server's authentication prompt and handle it
-                        try {
-                            authenticated = handleAuthentication(in, out, scanner);
+                        out.write(userMsg + "\n");
+                        out.flush();
 
-                            if (!authenticated) {
-                                System.out.println("❌ Re-authentication failed. Disconnecting.");
-                                connected = false;
-                            } else {
-                                System.out.println("✅ Re-authentication successful!");
-                            }
-                        } catch (IOException e) {
-                            System.out.println("❌ Error during re-authentication: " + e.getMessage());
+                        // Reset timeout
+                        socket.setSoTimeout(0);
+
+                        if (userMsg.trim().equals("/quit")) {
                             connected = false;
+                        }
+
+                    } else {
+                        // Re-authentication is in progress, wait a bit before checking again
+                        try {
+                            Thread.sleep(100);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
                         }
                     }
                 } catch (IOException e) {
@@ -214,7 +222,6 @@ public class ChatClient {
     private static boolean handleAuthentication(BufferedReader in, BufferedWriter out, Scanner scanner) throws IOException {
 
         boolean authenticated = false;
-
         while (!authenticated) {
             // Read the welcome message and options
             String line;

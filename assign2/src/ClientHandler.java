@@ -68,57 +68,61 @@ public class ClientHandler {
                 final String currentMessage = message; // Make final for use in virtual thread
                 // Create a virtual thread for message processing to avoid blocking I/O
                 String finalUsername = username;
+                if (!client.isAuthenticating()) {
+                    Thread.startVirtualThread(() -> {
+                        try {
+                            System.out.println("📩 Message received from " + finalUsername + ": " + currentMessage);
 
-                Thread.startVirtualThread(() -> {
-                    try {
-                        System.out.println("📩 Message received from " + finalUsername + ": " + currentMessage);
-
-                        // Check if the message is valid and get specific error message if not
-                        String validationError = getValidationError(currentMessage);
-                        if (validationError != null) {
-                            out.write("⚠️ Invalid message: " + validationError + "\n");
-                            out.flush();
-                            return;
-                        }
-
-                        // Handle commands
-                        if (currentMessage.startsWith("/")) {
-                            handleCommand(currentMessage, client, rooms, out, roomsLock, userDatabase, in);
-                            return;
-                        }
-
-                        if (client.isAuthenticating()){
-                            out.write("You have been logged out.\n");
-                            System.out.println("Attempting to reauthenticate...");
-                            out.write("Welcome to the chat server!\n");
-                            out.write("1. Login\n");
-                            out.write("2. Register\n");
-                            String newUsername = authentication(userDatabase, null, out, in);
-                            client.setAuthenticating(false);
-                            if (newUsername == null) {
-                                client.markForRemoval(true);
-                            } else {
-                                client.setUsername(newUsername);
-                                // Send welcome message after re-authentication
-                                out.write("\nWelcome back, " + newUsername + "! You are not in any chat room yet.\n");
-                                out.write("Type '/join <room>' to join a room or '/help' for available commands.\n");
+                            // Check if the message is valid and get specific error message if not
+                            String validationError = getValidationError(currentMessage);
+                            if (validationError != null) {
+                                out.write("⚠️ Invalid message: " + validationError + "\n");
                                 out.flush();
-
+                                return;
                             }
-                        }
 
-                        // Send the message to all clients in the same room
-                        if (client.getCurrentRoom() != null) {
-                            client.getCurrentRoom().broadcastMessage(client, currentMessage);
+                            // Handle commands
+                            if (currentMessage.startsWith("/")) {
+                                handleCommand(currentMessage, client, rooms, out, roomsLock, userDatabase, in);
+                                return;
+                            }
+
+                            // Send the message to all clients in the same room
+                            if (client.getCurrentRoom() != null) {
+                                client.getCurrentRoom().broadcastMessage(client, currentMessage);
+                            } else {
+                                out.write("You are not in any room. Use /join <room> to join a room.\n");
+                                out.flush();
+                            }
+                        } catch (IOException e) {
+                            System.out.println("⚠️ Error processing message from " + finalUsername + ": " + e.getMessage());
+                            client.markForRemoval(true);
+                        }
+                    });
+                }else{
+                    try {
+                        out.write("1. Login\n");
+                        out.write("2. Register\n");
+                        out.flush();
+                        String newUsername = authentication(userDatabase, null, out, in);
+                        if (newUsername == null) {
+                            client.markForRemoval(true);
                         } else {
-                            out.write("You are not in any room. Use /join <room> to join a room.\n");
+                            client.setUsername(newUsername);
+                            client.setAuthenticating(false);
+                            username = newUsername; // Update the username in the main thread
+                            System.out.println("✅ Client re-authenticated as " + newUsername);
+
+                            // Send welcome message after successful re-authentication
+                            out.write("\nWelcome back as " + newUsername + "!\n");
+                            out.write("Type '/join <room>' to join a room or '/help' for available commands.\n");
                             out.flush();
                         }
                     } catch (IOException e) {
-                        System.out.println("⚠️ Error processing message from " + finalUsername + ": " + e.getMessage());
+                        System.out.println("⚠️ Error during re-authentication: " + e.getMessage());
                         client.markForRemoval(true);
                     }
-                });
+                }
 
             }
         } catch (IOException e) {
@@ -349,6 +353,8 @@ public class ClientHandler {
                     client.setCurrentRoom(null);
                 }
                 client.setAuthenticating(true);
+                out.write("REAUTHENTICATE\n");
+                out.flush();
                 return;
 
             default:
