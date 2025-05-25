@@ -77,6 +77,9 @@ public class ClientHandler {
                 out.write("RECONNECT_FAILED Token expired or invalid\n");
                 out.flush();
                 // Continue with normal authentication
+                // Read flag
+                System.out.println("⚠️ Client attempted to reconnect with invalid token, proceeding to authentication.");
+                System.out.println(in.readLine());
             }
         }
 
@@ -250,7 +253,7 @@ public class ClientHandler {
                                 username = handleRegistration(in, out, userDatabase);
                                 break;
                             default:
-                                out.write("Invalid option. Please try again.\n");
+                                out.write("Invalid option."+ choice + "Please try again.\n");
                                 out.flush();
                                 choice = null;
                                 continue;
