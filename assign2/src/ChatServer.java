@@ -175,4 +175,13 @@ public class ChatServer {
             sessionLock.readLock().unlock();
         }
     }
+
+    public static UserSession findSessionByUsername(String username) {
+        sessionLock.readLock().lock();
+        try {
+            return userSessions.get(username);
+        } finally {
+            sessionLock.readLock().unlock();
+        }
+    }
 }

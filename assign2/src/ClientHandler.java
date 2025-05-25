@@ -40,17 +40,34 @@ public class ClientHandler {
                 } finally {
                     clientsLock.writeLock().unlock();
                 }
+                System.out.println("✅ Client reconnected: " + client.getUsername());
 
                 // Rejoin the previous room if any
                 if (session.getCurrentRoom() != null) {
-                    session.getCurrentRoom().addClient(client);
-                    client.setCurrentRoom(session.getCurrentRoom());
-                    out.write("You have rejoined room: " + session.getCurrentRoom().getName() + "\n");
+                    // Ensure the room still exists
+                    ChatRoom currentRoom = rooms.get(session.getCurrentRoom().getName());
+                    if (currentRoom != null) {
+                        currentRoom.addClient(client);
+                        client.setCurrentRoom(currentRoom);
+                        out.write("You have rejoined room: " + currentRoom.getName() + "\n");
+                        out.flush();
+                        System.out.println("✅ Client rejoined room: " + currentRoom.getName());
+                    } else {
+                        // Room no longer exists, client is not in any room
+                        session.setCurrentRoom(null); // Update session state
+                        out.write("Previous room no longer exists. You are not in any room.\n");
+                        out.flush();
+                    }
+                } else {
+                    System.out.println("✅ Client was not in any room before reconnecting.");
+                    out.write("You were not in any room. Welcome back!\n");
                     out.flush();
                 }
 
                 // Update session activity time
                 session.updateActivity();
+
+                socket.setSoTimeout(0);
 
                 // Continue with normal message handling
                 processMessages(client, in, out, rooms, roomsLock, userDatabase);
@@ -354,6 +371,13 @@ public class ClientHandler {
                 ChatRoom room = ChatServer.getOrCreateRoom(roomName);
                 room.addClient(client);
                 client.setCurrentRoom(room);
+
+                UserSession joinSession = ChatServer.findSessionByUsername(client.getUsername());
+                if (joinSession != null) {
+                    joinSession.setCurrentRoom(room);
+                    joinSession.updateActivity();
+                }
+
                 out.write("You have joined room: " + roomName + "\n");
                 out.flush();
                 break;
@@ -363,6 +387,13 @@ public class ClientHandler {
                     String currentRoom = client.getCurrentRoom().getName();
                     client.getCurrentRoom().removeClient(client);
                     client.setCurrentRoom(null);
+
+                    UserSession leaveSession = ChatServer.findSessionByUsername(client.getUsername());
+                    if (leaveSession != null) {
+                        leaveSession.setCurrentRoom(null);
+                        leaveSession.updateActivity();
+                    }
+
                     out.write("You have left room: " + currentRoom + "\n");
                 } else {
                     out.write("You are not in any room.\n");
