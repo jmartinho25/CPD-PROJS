@@ -23,6 +23,10 @@ public class ChatServer {
     private static final ReadWriteLock roomsLock = new ReentrantReadWriteLock();
     private static final ReadWriteLock clientsLock = new ReentrantReadWriteLock();
 
+    private static final TokenManager tokenManager = new TokenManager();
+    private static final Map<String, UserSession> userSessions = new HashMap<>();
+    private static final ReadWriteLock sessionLock = new ReentrantReadWriteLock();
+
     static {
         // Create some initial rooms for testing
         rooms.put("general", new ChatRoom("general"));
@@ -138,5 +142,37 @@ public class ChatServer {
                 System.out.println("Maintenance thread interrupted: " + e.getMessage());
             }
         });
+    }
+
+    /// Method to create user session
+    public static UserSession createUserSession(String username, ChatClient client) {
+        sessionLock.writeLock().lock();
+        try {
+            // Create new token
+            AuthToken token = tokenManager.createToken(username);
+
+            // Create or update user session
+            UserSession session = new UserSession(username, token.getTokenValue());
+            session.setCurrentRoom(client.getCurrentRoom());
+            userSessions.put(username, session);
+
+            return session;
+        } finally {
+            sessionLock.writeLock().unlock();
+        }
+    }
+
+    /// Method to find user session by token
+    public static UserSession findSessionByToken(String tokenValue) {
+        sessionLock.readLock().lock();
+        try {
+            String username = tokenManager.validateToken(tokenValue);
+            if (username != null) {
+                return userSessions.get(username);
+            }
+            return null;
+        } finally {
+            sessionLock.readLock().unlock();
+        }
     }
 }

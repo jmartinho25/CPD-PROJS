@@ -22,6 +22,22 @@ public class ChatClient {
     private volatile boolean markedForRemoval = false;
     private final ReentrantLock clientLock = new ReentrantLock();
     private boolean authenticating = false;
+
+    private String authToken = null;
+    private boolean reconnecting = false;
+    private static final int MAX_RECONNECT_ATTEMPTS = 5;
+    /// 2 seconds
+    private static final int RECONNECT_DELAY = 2000;
+
+    // Add a method to store the authentication token
+    public void setAuthToken(String token) {
+        this.authToken = token;
+    }
+
+    // Add a method to get the authentication token
+    public String getAuthToken() {
+        return authToken;
+    }
     
     public void setAuthenticating(boolean authenticating) {
         this.authenticating = authenticating;
@@ -97,48 +113,89 @@ public class ChatClient {
 
     // Main method for running the client application
     public static void main(String[] args) {
-        try {
-            // Get SSL context for the client
-            SSLContext sslContext = SSLContextProvider.getClientSSLContext(
-                    CLIENT_KEYSTORE, KEYSTORE_PASSWORD, CLIENT_TRUSTSTORE, TRUSTSTORE_PASSWORD);
+        ChatClient chatClient = null;
+        String savedAuthToken = null;
+        String username = null;
+        ChatRoom lastRoom = null;
 
-            // Create SSL socket factory
-            SSLSocketFactory sslSocketFactory = sslContext.getSocketFactory();
+        // Shutdown hook to handle Ctrl+C gracefully
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            System.out.println("\n🛑 Chat client shutting down...");
+        }));
 
-            // Create SSL socket
-            SSLSocket socket = (SSLSocket) sslSocketFactory.createSocket(SERVER_IP, SERVER_PORT);
+        while (true) {
+            try {
+                // Get SSL context for the client
+                SSLContext sslContext = SSLContextProvider.getClientSSLContext(
+                        CLIENT_KEYSTORE, KEYSTORE_PASSWORD, CLIENT_TRUSTSTORE, TRUSTSTORE_PASSWORD);
 
-            // Start TLS handshake explicitly
-            socket.startHandshake();
+                // Create SSL socket factory
+                SSLSocketFactory sslSocketFactory = sslContext.getSocketFactory();
 
-            // Add to ChatClient.java after successful handshake
-            SSLSession session = ((SSLSocket) socket).getSession();
-            System.out.println("🔒 SSL/TLS Connection established!");
-            System.out.println("🔒 Protocol: " + session.getProtocol());
-            System.out.println("🔒 Cipher Suite: " + session.getCipherSuite());
-            System.out.println("🔒 Peer Certificates: " + session.getPeerCertificates().length);
-            System.out.println("🔒 Peer Identity: " + session.getPeerPrincipal().getName());
+                // Create SSL socket
+                SSLSocket socket = (SSLSocket) sslSocketFactory.createSocket(SERVER_IP, SERVER_PORT);
 
-            try (BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-                 BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
-                 Scanner scanner = new Scanner(System.in)) {
+                // Start TLS handshake explicitly
+                socket.startHandshake();
 
-                // System.out.println("🔵 Connected to server!");
+                // Add to ChatClient.java after successful handshake
+                SSLSession session = ((SSLSocket) socket).getSession();
+                System.out.println("🔒 SSL/TLS Connection established!");
+                System.out.println("🔒 Protocol: " + session.getProtocol());
+                System.out.println("🔒 Cipher Suite: " + session.getCipherSuite());
+                System.out.println("🔒 Peer Certificates: " + session.getPeerCertificates().length);
+                System.out.println("🔒 Peer Identity: " + session.getPeerPrincipal().getName());
 
-                // Handle authentication
-                boolean authenticated = false;
-                try {
-                    authenticated = handleAuthentication(in, out, scanner);
-                } catch (IOException e) {
-                    System.out.println("❌ Error during authentication: " + e.getMessage());
+                BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
+                Scanner scanner = new Scanner(System.in);
+
+                boolean reconnecting = (savedAuthToken != null);
+                if (reconnecting) {
+                    // Send reconnection request with token
+                    out.write("RECONNECT " + savedAuthToken + "\n");
+                    out.flush();
+
+                    String response = in.readLine();
+                    if (response.equals("RECONNECT_SUCCESS")) {
+                        System.out.println("✅ Reconnection successful! Resuming session...");
+                        chatClient = new ChatClient(socket, username);
+                        chatClient.setAuthToken(savedAuthToken);
+                        chatClient.setCurrentRoom(lastRoom);
+
+                        // Skip normal authentication process
+                    } else {
+                        System.out.println("❌ Reconnection failed: " + response);
+                        savedAuthToken = null; // Token might be expired, reset it
+                        reconnecting = false;
+                    }
                 }
 
-                if (!authenticated) {
-                    System.out.println("❌ Authentication failed. Disconnecting.");
-                    return;
+                if (!reconnecting) {
+                    // Normal authentication process
+                    out.write("NEW_CONNECTION\n");
+                    out.flush();
+                    // Proceed with normal authentication
+                    boolean authenticated = handleAuthentication(in, out, scanner);
+                    if (!authenticated) {
+                        System.out.println("❌ Authentication failed. Will retry in " + (RECONNECT_DELAY/1000) + " seconds");
+                        Thread.sleep(RECONNECT_DELAY);
+                        continue;
+                    }
+
+                    System.out.println("✅ Authentication successful!");
+
+                    // Extract token from successful authentication response
+                    String tokenLine = in.readLine();
+                    if (tokenLine.startsWith("TOKEN:")) {
+                        savedAuthToken = tokenLine.substring(6).trim();
+                        System.out.println("🔑 Received authentication token");
+                    }
+
+                    chatClient = new ChatClient(socket, username);
+                    chatClient.setAuthToken(savedAuthToken);
                 }
 
-                System.out.println("✅ Authentication successful!");
 
                 // Use a volatile boolean to track connection status across threads
                 final boolean[] connectionLost = new boolean[]{false};
@@ -243,11 +300,23 @@ public class ChatClient {
                     }
                 }
 
+
+                // Remember the last room before potential disconnection
+                lastRoom = chatClient.getCurrentRoom();
+                username = chatClient.getUsername();
+
             } catch (IOException e) {
+                System.out.println("❌ Connection lost: " + e.getMessage());
+                System.out.println("🔄 Attempting to reconnect in " + (RECONNECT_DELAY/1000) + " seconds...");
+                try {
+                    Thread.sleep(RECONNECT_DELAY);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+            } catch (Exception e) {
                 System.out.println("❌ Error connecting to server: " + e.getMessage());
+                break;
             }
-        } catch (Exception e){
-            System.out.println("❌ Error connecting to server: " + e.getMessage());
         }
     }
 

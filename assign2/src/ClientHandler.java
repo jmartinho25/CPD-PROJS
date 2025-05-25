@@ -19,6 +19,50 @@ public class ClientHandler {
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
 
+        // Check first line for reconnection request
+        String firstLine = in.readLine();
+        if (firstLine != null && firstLine.startsWith("RECONNECT ")) {
+            String token = firstLine.substring(10).trim();
+            UserSession session = ChatServer.findSessionByToken(token);
+
+            if (session != null) {
+                // Valid token, restore session
+                out.write("RECONNECT_SUCCESS\n");
+                out.flush();
+
+                // Create client with existing username
+                ChatClient client = new ChatClient(socket, session.getUsername());
+
+                // Add client to global clients map
+                clientsLock.writeLock().lock();
+                try {
+                    clients.put(socket, client);
+                } finally {
+                    clientsLock.writeLock().unlock();
+                }
+
+                // Rejoin the previous room if any
+                if (session.getCurrentRoom() != null) {
+                    session.getCurrentRoom().addClient(client);
+                    client.setCurrentRoom(session.getCurrentRoom());
+                    out.write("You have rejoined room: " + session.getCurrentRoom().getName() + "\n");
+                    out.flush();
+                }
+
+                // Update session activity time
+                session.updateActivity();
+
+                // Continue with normal message handling
+                processMessages(client, in, out, rooms, roomsLock, userDatabase);
+                return;
+            } else {
+                // Invalid or expired token
+                out.write("RECONNECT_FAILED Token expired or invalid\n");
+                out.flush();
+                // Continue with normal authentication
+            }
+        }
+
         out.write("Welcome to the chat server!\n");
         out.write("1. Login\n");
         out.write("2. Register\n");
@@ -31,7 +75,13 @@ public class ClientHandler {
         if (username == null) return;
 
         ChatClient client = new ChatClient(socket, username);
-        
+
+        // Create session and token
+        UserSession session = ChatServer.createUserSession(username, client);
+        // Send token to client
+        out.write("TOKEN:" + session.getTokenValue() + "\n");
+        out.flush();
+
         // Add client to global clients map
         clientsLock.writeLock().lock();
         try {
@@ -60,71 +110,9 @@ public class ClientHandler {
         out.write("\nType '/join <room>' to join a room or '/help' for available commands.\n");
         out.flush();
 
-        String message;
         try {
             socket.setSoTimeout(0); // Reset timeout for normal operation
-            
-            while ((message = in.readLine()) != null) {
-                final String currentMessage = message; // Make final for use in virtual thread
-                // Create a virtual thread for message processing to avoid blocking I/O
-                String finalUsername = username;
-                if (!client.isAuthenticating()) {
-                    Thread.startVirtualThread(() -> {
-                        try {
-                            System.out.println("📩 Message received from " + finalUsername + ": " + currentMessage);
-
-                            // Check if the message is valid and get specific error message if not
-                            String validationError = getValidationError(currentMessage);
-                            if (validationError != null) {
-                                out.write("⚠️ Invalid message: " + validationError + "\n");
-                                out.flush();
-                                return;
-                            }
-
-                            // Handle commands
-                            if (currentMessage.startsWith("/")) {
-                                handleCommand(currentMessage, client, rooms, out, roomsLock, userDatabase, in);
-                                return;
-                            }
-
-                            // Send the message to all clients in the same room
-                            if (client.getCurrentRoom() != null) {
-                                client.getCurrentRoom().broadcastMessage(client, currentMessage);
-                            } else {
-                                out.write("You are not in any room. Use /join <room> to join a room.\n");
-                                out.flush();
-                            }
-                        } catch (IOException e) {
-                            System.out.println("⚠️ Error processing message from " + finalUsername + ": " + e.getMessage());
-                            client.markForRemoval(true);
-                        }
-                    });
-                }else{
-                    try {
-                        out.write("1. Login\n");
-                        out.write("2. Register\n");
-                        out.flush();
-                        String newUsername = authentication(userDatabase, null, out, in);
-                        if (newUsername == null) {
-                            client.markForRemoval(true);
-                        } else {
-                            client.setUsername(newUsername);
-                            client.setAuthenticating(false);
-                            username = newUsername; // Update the username in the main thread
-                            System.out.println("✅ Client re-authenticated as " + newUsername);
-
-                            // Send welcome message after successful re-authentication
-                            out.write("\nWelcome back as " + newUsername + "!\n");
-                            out.write("Type '/join <room>' to join a room or '/help' for available commands.\n");
-                            out.flush();
-                        }
-                    } catch (IOException e) {
-                        System.out.println("⚠️ Error during re-authentication: " + e.getMessage());
-                        client.markForRemoval(true);
-                    }
-                }
-
-            }
+            processMessages(client, in, out, rooms, roomsLock, userDatabase);
         } catch (IOException e) {
             System.out.println("⚠️ Client disconnected unexpectedly: " + e.getMessage());
         } finally {
@@ -143,6 +131,71 @@ public class ClientHandler {
             try {
                 socket.close();
             } catch (IOException ignored) {}
+        }
+    }
+
+    private static void processMessages(ChatClient client, BufferedReader in, BufferedWriter out,
+                                      Map<String, ChatRoom> rooms, ReadWriteLock roomsLock,
+                                      UserDatabase userDatabase) throws IOException {
+        String message;
+        while ((message = in.readLine()) != null) {
+            final String currentMessage = message; // Make final for use in virtual thread
+            // Create a virtual thread for message processing to avoid blocking I/O
+            String finalUsername = client.getUsername();
+            if (!client.isAuthenticating()) {
+                Thread.startVirtualThread(() -> {
+                    try {
+                        System.out.println("📩 Message received from " + finalUsername + ": " + currentMessage);
+
+                        // Check if the message is valid and get specific error message if not
+                        String validationError = getValidationError(currentMessage);
+                        if (validationError != null) {
+                            out.write("⚠️ Invalid message: " + validationError + "\n");
+                            out.flush();
+                            return;
+                        }
+
+                        // Handle commands
+                        if (currentMessage.startsWith("/")) {
+                            handleCommand(currentMessage, client, rooms, out, roomsLock, userDatabase, in);
+                            return;
+                        }
+
+                        // Send the message to all clients in the same room
+                        if (client.getCurrentRoom() != null) {
+                            client.getCurrentRoom().broadcastMessage(client, currentMessage);
+                        } else {
+                            out.write("You are not in any room. Use /join <room> to join a room.\n");
+                            out.flush();
+                        }
+                    } catch (IOException e) {
+                        System.out.println("⚠️ Error processing message from " + finalUsername + ": " + e.getMessage());
+                        client.markForRemoval(true);
+                    }
+                });
+            } else {
+                try {
+                    out.write("1. Login\n");
+                    out.write("2. Register\n");
+                    out.flush();
+                    String newUsername = authentication(userDatabase, null, out, in);
+                    if (newUsername == null) {
+                        client.markForRemoval(true);
+                    } else {
+                        client.setUsername(newUsername);
+                        client.setAuthenticating(false);
+                        System.out.println("✅ Client re-authenticated as " + newUsername);
+
+                        // Send welcome message after successful re-authentication
+                        out.write("\nWelcome back as " + newUsername + "!\n");
+                        out.write("Type '/join <room>' to join a room or '/help' for available commands.\n");
+                        out.flush();
+                    }
+                } catch (IOException e) {
+                    System.out.println("⚠️ Error during re-authentication: " + e.getMessage());
+                    client.markForRemoval(true);
+                }
+            }
         }
     }
 
