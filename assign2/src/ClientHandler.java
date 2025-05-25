@@ -189,6 +189,12 @@ public class ClientHandler {
                         client.setAuthenticating(false);
                         System.out.println("✅ Client re-authenticated as " + newUsername);
 
+                        // Create new session and token
+                        UserSession newSession = ChatServer.createUserSession(newUsername, client);
+                        // Send new token to client
+                        out.write("TOKEN:" + newSession.getTokenValue() + "\n");
+                        out.flush();
+
                         // Send welcome message after successful re-authentication
                         out.write("\nWelcome back as " + newUsername + "!\n");
                         out.write("Type '/join <room>' to join a room or '/help' for available commands.\n");
@@ -212,7 +218,7 @@ public class ClientHandler {
                 attempts++;
 
                 try {
-                    if (choice == null || (!choice.trim().equals("1") && !choice.trim().equals("2"))) {
+                    if (choice == null) {
                         out.write("Enter your choice: \n");
                         out.flush();
                         choice = in.readLine();
@@ -229,6 +235,7 @@ public class ClientHandler {
                             default:
                                 out.write("Invalid option. Please try again.\n");
                                 out.flush();
+                                choice = null;
                                 continue;
                         }
                     }

@@ -400,33 +400,39 @@ public class ChatClient {
 
     private static String handleAuthenticationAndReturnUsername(BufferedReader in, BufferedWriter out, Scanner scanner) throws IOException {
         String authenticatedUsername = null;
-
+        boolean retry = false;
         while (true) {
             String line;
-            boolean choicePromptFound = false;
-            // System.out.println("Waiting for server prompt (e.g., 'Enter your choice:')..."); // Can be verbose
+
             while ((line = in.readLine()) != null) {
                 System.out.println(line);
                 if (line.contains("Maximum authentication attempts reached")) return null;
                 if (line.contains("Disconnecting")) return null;
+
+                // Check for retry message
+                if (line.contains("Please try again")) {
+                    break;
+                }
+
                 if (line.contains("Enter your choice:")) {
-                    choicePromptFound = true;
                     break;
                 }
             }
 
-            if (!choicePromptFound) {
-                System.out.println("Connection closed by server during auth prompt."); return null;
-            }
+            if(!retry){
+                String choice = scanner.nextLine().trim();
+                out.write(choice + "\n");
+                out.flush();
 
-            String choice = scanner.nextLine().trim();
-            out.write(choice + "\n");
-            out.flush();
+            }
 
             String serverResponseAfterChoice = in.readLine();
             System.out.println(serverResponseAfterChoice);
 
-            if (serverResponseAfterChoice == null) { System.out.println("Connection closed by server after sending choice."); return null; }
+            if (serverResponseAfterChoice == null) {
+                System.out.println("Connection closed by server after sending choice.");
+                return null;
+            }
 
             if (serverResponseAfterChoice.contains("Invalid option")) {
                 continue;
@@ -457,6 +463,7 @@ public class ChatClient {
                 return null; // Server initiated disconnect
             }
 
+            retry = true;
         }
 
     }
