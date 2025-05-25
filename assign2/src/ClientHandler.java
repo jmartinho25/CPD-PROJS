@@ -72,7 +72,10 @@ public class ClientHandler {
 
         username = authentication(userDatabase, username, out, in);
 
-        if (username == null) return;
+        if (username == null) {
+            System.out.println("⚠️ Client failed to authenticate, disconnecting gracefully.");
+            return;
+        };
 
         ChatClient client = new ChatClient(socket, username);
 
@@ -169,7 +172,7 @@ public class ClientHandler {
                             out.flush();
                         }
                     } catch (IOException e) {
-                        System.out.println("⚠️ Error processing message from " + finalUsername + ": " + e.getMessage());
+                        System.out.println("⚠️ Processing message from " + finalUsername + ": " + e.getMessage());
                         client.markForRemoval(true);
                     }
                 });
