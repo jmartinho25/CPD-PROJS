@@ -45,6 +45,7 @@ This project is part of the second assignment for the CPD course. The main objec
    - `/join room1` - Join a room named "room1"
    - `/list` - See all available rooms
    - `/leave` - Leave the current room
+   - `/logout` - Reauthenticate as a different user
    - `/help` - See all available commands
 5. Send messages in a room and verify that only clients in the same room receive them.
 6. Test message validation by sending:
@@ -52,6 +53,14 @@ This project is part of the second assignment for the CPD course. The main objec
    - Very long messages (>1000 characters)
    - Messages with inappropriate content
 7. Test concurrency by connecting multiple clients simultaneously and sending messages rapidly.
+8. To test broken TCP connections, you can simulate a client with the following commands:
+    ```bash
+    # For Linux
+    # Block the connection to the server
+    sudo iptables -A OUTPUT -p tcp --dport 12345 -j REJECT --reject-with tcp-reset
+    # Reset the connection
+    sudo iptables -D OUTPUT -p tcp --dport 12345 -j REJECT --reject-with tcp-reset
+    ```
 
 ## Concurrency Implementation
 This implementation focuses on robust concurrency management:
@@ -74,6 +83,9 @@ This implementation focuses on robust concurrency management:
   - `User.java`: Represents a user in the chat system.
   - `UserDatabase.java`: Manages user data and authentication.
   - `SSLContextProvider.java`: Provides SSL context for secure communication.
+  - `AuthToken.java`: Handles user authentication tokens.
+  - `TokenManager.java`: Manages authentication tokens for users.
+  - `UserSession.java`: Manages user sessions and timeouts.
 - `users.dat`: Encrypted file to store user information (which is hashed using PBKDF2).
 - `doc/`: Directory for documentation.
 

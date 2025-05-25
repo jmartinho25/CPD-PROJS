@@ -4,6 +4,7 @@ import javax.net.ssl.SSLServerSocketFactory;
 import java.io.IOException;
 import java.net.Socket;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -23,9 +24,10 @@ public class ChatServer {
     private static final ReadWriteLock roomsLock = new ReentrantReadWriteLock();
     private static final ReadWriteLock clientsLock = new ReentrantReadWriteLock();
 
-    private static final TokenManager tokenManager = new TokenManager();
-    private static final Map<String, UserSession> userSessions = new HashMap<>();
-    private static final ReadWriteLock sessionLock = new ReentrantReadWriteLock();
+    public static final TokenManager tokenManager = new TokenManager();
+    public static final Map<String, UserSession> userSessions = new HashMap<>();
+    public static final ReadWriteLock sessionLock = new ReentrantReadWriteLock();
+
 
     static {
         // Create some initial rooms for testing
@@ -91,20 +93,42 @@ public class ChatServer {
                     } catch (IOException e) {
                         System.out.println("⚠️ Error communicating with client: " + e.getMessage());
                     } finally {
-                        // Use write lock when removing clients
+                        ChatClient disconnectedClient = null;
                         clientsLock.writeLock().lock();
                         try {
-                            ChatClient client = clients.remove(clientSocket);
-                            if (client != null && client.getCurrentRoom() != null) {
-                                client.getCurrentRoom().removeClient(client);
+                            disconnectedClient = clients.get(clientSocket);
+                            if (disconnectedClient != null) {
+                                clients.remove(clientSocket);
+                                if (disconnectedClient.getCurrentRoom() != null) {
+                                    disconnectedClient.getCurrentRoom().removeClient(disconnectedClient);
+                                }
+                                System.out.println("ℹ️ Client removed from active list: " + (disconnectedClient.getUsername() != null ? disconnectedClient.getUsername() : clientSocket.getInetAddress()));
                             }
                         } finally {
                             clientsLock.writeLock().unlock();
                         }
-                        
+
+                        if (disconnectedClient != null && disconnectedClient.getUsername() != null && !disconnectedClient.getUsername().isEmpty()) {
+                            String username = disconnectedClient.getUsername();
+                            sessionLock.writeLock().lock();
+                            try {
+                                UserSession session = userSessions.remove(username);
+                                if (session != null) {
+                                    tokenManager.removeToken(session.getTokenValue());
+                                } else {
+                                    tokenManager.removeTokenForUser(username);
+                                }
+                            } finally {
+                                sessionLock.writeLock().unlock();
+                            }
+                        }
+
                         try {
-                            clientSocket.close();
+                            if (!clientSocket.isClosed()) {
+                                clientSocket.close();
+                            }
                         } catch (IOException ignored) {}
+                        System.out.println("ℹ️ Client connection closed: " + clientSocket.getInetAddress());
                     }
                 });
             }
@@ -146,16 +170,39 @@ public class ChatServer {
             try {
                 while (true) {
                     Thread.sleep(10000); // Run cleanup every 10 seconds
-                    
+
                     clientsLock.writeLock().lock();
                     try {
                         // Clean up clients marked for removal
                         clients.entrySet().removeIf(entry -> {
                             ChatClient client = entry.getValue();
+                            Socket clientSocket = entry.getKey();
                             if (client.isMarkedForRemoval()) {
                                 System.out.println("🧹 Cleaning up disconnected client: " + client.getUsername());
                                 if (client.getCurrentRoom() != null) {
                                     client.getCurrentRoom().removeClient(client);
+                                }
+
+                                if (client.getUsername() != null && !client.getUsername().isEmpty()) {
+                                    String username = client.getUsername();
+                                    sessionLock.writeLock().lock();
+                                    try {
+                                        UserSession session = userSessions.remove(username);
+                                        if (session != null) {
+                                            tokenManager.removeToken(session.getTokenValue());
+                                        } else {
+                                            AuthToken removedToken = tokenManager.removeTokenForUser(username);
+                                            if (removedToken != null) {
+                                            }
+                                        }
+                                    } finally {
+                                        sessionLock.writeLock().unlock();
+                                    }
+                                }
+                                try {
+                                    if (!clientSocket.isClosed()) clientSocket.close();
+                                } catch (IOException e) {
+                                    System.out.println("⚠️ Maintenance: Error closing socket for client " + client.getUsername() + ": " + e.getMessage());
                                 }
                                 return true;
                             }
@@ -164,9 +211,26 @@ public class ChatServer {
                     } finally {
                         clientsLock.writeLock().unlock();
                     }
+
+                    // Clean up expired tokens and sessions
+                    List<String> expiredUsernames = tokenManager.removeExpiredTokensAndGetAffectedUsernames();
+                    if (!expiredUsernames.isEmpty()) {
+                        sessionLock.writeLock().lock();
+                        try {
+                            for (String username : expiredUsernames) {
+                                UserSession removedSession = userSessions.remove(username);
+                                if (removedSession != null) {
+                                    System.out.println("🧹 Maintenance: Cleaned up session for user with expired token: " + username);
+                                }
+                            }
+                        } finally {
+                            sessionLock.writeLock().unlock();
+                        }
+                    }
                 }
             } catch (InterruptedException e) {
-                System.out.println("Maintenance thread interrupted: " + e.getMessage());
+                System.out.println("ℹ️ Maintenance thread interrupted: " + e.getMessage());
+                Thread.currentThread().interrupt();
             }
         });
     }
@@ -195,7 +259,12 @@ public class ChatServer {
         try {
             String username = tokenManager.validateToken(tokenValue);
             if (username != null) {
-                return userSessions.get(username);
+                UserSession session = userSessions.get(username);
+                if (session != null && session.getTokenValue().equals(tokenValue)) {
+                    return session;
+                } else if (session != null) {
+                    System.out.println("⚠️ Token mismatch for user " + username + ". Session token: " + session.getTokenValue() + ", validated token: " + tokenValue);
+                }
             }
             return null;
         } finally {

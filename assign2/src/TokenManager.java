@@ -16,6 +16,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -44,7 +45,7 @@ public class TokenManager {
                 byte[] encryptedData = Files.readAllBytes(Paths.get(TOKENS_FILE));
                 if (encryptedData.length == 0) {
                     System.out.println("ℹ️ Tokens file is empty. No tokens to load.");
-                    if (file.length() == 0) { // Double check if it's truly empty
+                    if (file.length() == 0) {
                         file.delete();
                     }
                     return;
@@ -52,8 +53,8 @@ public class TokenManager {
 
                 // Ensure enough data for salt and IV
                 if (encryptedData.length < 32) {
-                    System.out.println("⚠️ Tokens file is too short to contain valid encrypted data.");
-                    file.delete(); // Corrupted file
+                    System.out.println("⚠️ Tokens file is too short to contain valid encrypted data. Deleting corrupted file.");
+                    file.delete();
                     return;
                 }
 
@@ -90,7 +91,10 @@ public class TokenManager {
                         }
                     }
                 }
-                System.out.println("✅ Loaded " + loadedCount + " valid tokens into TokenManager from file");
+                if (loadedCount > 0) {
+                    System.out.println("✅ Loaded " + loadedCount + " valid tokens into TokenManager from file.");
+                }
+
 
                 if (file.delete()) {
                     System.out.println("✅ Tokens file deleted after loading by TokenManager.");
@@ -110,11 +114,10 @@ public class TokenManager {
     }
 
     public void saveTokens() {
-        lock.writeLock().lock(); // Use write lock for file operations
+        lock.writeLock().lock();
         try {
             StringBuilder content = new StringBuilder();
             int savedCount = 0;
-            // Iterate over a copy of values to avoid issues if map is modified by other means (though unlikely here)
             for (AuthToken token : new ArrayList<>(tokenMap.values())) {
                 if (token.isValid()) {
                     content.append(token.getUsername()).append(":")
@@ -152,7 +155,6 @@ public class TokenManager {
         }
     }
 
-    // Encrypt string data using AES
     private byte[] encrypt(String content, byte[] salt, byte[] iv)
             throws GeneralSecurityException {
         SecretKey key = deriveKey(salt);
@@ -161,7 +163,6 @@ public class TokenManager {
         return cipher.doFinal(content.getBytes(StandardCharsets.UTF_8));
     }
 
-    // Decrypt data using AES
     private String decrypt(byte[] data, byte[] salt, byte[] iv)
             throws GeneralSecurityException {
         SecretKey key = deriveKey(salt);
@@ -171,7 +172,6 @@ public class TokenManager {
         return new String(decrypted, StandardCharsets.UTF_8);
     }
 
-    // Derive encryption key from master password
     private SecretKey deriveKey(byte[] salt) throws GeneralSecurityException {
         PBEKeySpec spec = new PBEKeySpec(
             TOKEN_MASTER_PASSWORD.toCharArray(),
@@ -186,9 +186,11 @@ public class TokenManager {
     public AuthToken createToken(String username) {
         lock.writeLock().lock();
         try {
+            // Invalidate any existing token for this user
             String existingTokenValue = userTokenMap.remove(username);
             if (existingTokenValue != null) {
                 tokenMap.remove(existingTokenValue);
+                System.out.println("ℹ️ Replaced existing token for user: " + username);
             }
 
             // Create new token
@@ -217,11 +219,6 @@ public class TokenManager {
         }
     }
 
-    /**
-     * Returns a map of valid AuthToken objects.
-     * The key is the token value, the value is the AuthToken object.
-     * This is a copy of the internal valid tokens.
-     */
     public Map<String, AuthToken> getValidAuthTokens() {
         lock.readLock().lock();
         try {
@@ -230,6 +227,68 @@ public class TokenManager {
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         } finally {
             lock.readLock().unlock();
+        }
+    }
+
+    public AuthToken removeToken(String tokenValue) {
+        lock.writeLock().lock();
+        try {
+            AuthToken removedToken = tokenMap.remove(tokenValue);
+            if (removedToken != null) {
+                userTokenMap.remove(removedToken.getUsername());
+            }
+            return removedToken;
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    public AuthToken removeTokenForUser(String username) {
+        lock.writeLock().lock();
+        try {
+            String tokenValue = userTokenMap.remove(username);
+            if (tokenValue != null) {
+                AuthToken removedToken = tokenMap.remove(tokenValue);
+                if (removedToken != null) {
+                     System.out.println("🗑️ Token removed for user: " + username + " (Token: " + tokenValue + ")");
+                }
+                return removedToken;
+            }
+            return null;
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    public List<String> removeExpiredTokensAndGetAffectedUsernames() {
+        lock.writeLock().lock();
+        try {
+            List<String> affectedUsernames = new ArrayList<>();
+            List<String> tokensToRemove = new ArrayList<>();
+
+            for (Map.Entry<String, AuthToken> entry : tokenMap.entrySet()) {
+                if (!entry.getValue().isValid()) {
+                    tokensToRemove.add(entry.getKey());
+                    // Avoid adding username multiple times if they had multiple (stale) entries somehow
+                    if (!affectedUsernames.contains(entry.getValue().getUsername())) {
+                        affectedUsernames.add(entry.getValue().getUsername());
+                    }
+                }
+            }
+
+            for (String tokenValue : tokensToRemove) {
+                AuthToken removed = tokenMap.remove(tokenValue);
+                if (removed != null) {
+                    // Ensure corresponding userTokenMap entry is also removed
+                    if (userTokenMap.get(removed.getUsername()) != null && userTokenMap.get(removed.getUsername()).equals(tokenValue)) {
+                        userTokenMap.remove(removed.getUsername());
+                    }
+                    System.out.println("🧹 Expired token removed: " + tokenValue + " for user: " + removed.getUsername());
+                }
+            }
+            return affectedUsernames;
+        } finally {
+            lock.writeLock().unlock();
         }
     }
 }

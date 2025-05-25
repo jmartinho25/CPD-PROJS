@@ -138,6 +138,8 @@ public class ClientHandler {
             processMessages(client, in, out, rooms, roomsLock, userDatabase);
         } catch (IOException e) {
             System.out.println("⚠️ Client disconnected unexpectedly: " + e.getMessage());
+            client.markForRemoval(true);
+            throw e;
         } finally {
             // Remove client from current room
             if (client.getCurrentRoom() != null) {
@@ -444,14 +446,61 @@ public class ClientHandler {
                 break;
                 
             case "quit":
+                if (client.getUsername() != null) {
+                    String username = client.getUsername();
+
+                    // Leave current room if in one
+                    if (client.getCurrentRoom() != null) {
+                        client.getCurrentRoom().removeClient(client);
+                    }
+
+                    // Clean up token and session
+                    ChatServer.sessionLock.writeLock().lock();
+                    try {
+                        UserSession session = ChatServer.userSessions.remove(username);
+                        if (session != null) {
+                            ChatServer.tokenManager.removeToken(session.getTokenValue());
+                            System.out.println("🧹 Token cleaned up on quit for user: " + username);
+                        } else {
+                            // Session might have been removed already
+                            AuthToken removedToken = ChatServer.tokenManager.removeTokenForUser(username);
+                            if (removedToken != null) {
+                                System.out.println("🧹 Token found and cleaned up on quit for user: " + username);
+                            }
+                        }
+                    } finally {
+                        ChatServer.sessionLock.writeLock().unlock();
+                    }
+                }
                 throw new IOException("Client requested disconnect");
 
             case "logout":
                 System.out.println("⚠️ Client requested logout ");
+                String usernameToLogout = client.getUsername();
                 if (client.getCurrentRoom() != null) {
                     client.getCurrentRoom().removeClient(client);
                     client.setCurrentRoom(null);
                 }
+                if (usernameToLogout != null && !usernameToLogout.isEmpty()) {
+                    ChatServer.sessionLock.writeLock().lock();
+                    try {
+                        UserSession session = ChatServer.userSessions.remove(usernameToLogout);
+                        if (session != null) {
+                            ChatServer.tokenManager.removeToken(session.getTokenValue());
+                            System.out.println("🗑️ Session and token removed for user: " + usernameToLogout + " due to logout.");
+                        } else {
+                            AuthToken removedToken = ChatServer.tokenManager.removeTokenForUser(usernameToLogout);
+                            if (removedToken != null) {
+                                System.out.println("🗑️ Token removed for user: " + usernameToLogout + " due to logout (session was not found).");
+                            } else {
+                                System.out.println("⚠️ No session or token found to remove for user: " + usernameToLogout + " during logout.");
+                            }
+                        }
+                    } finally {
+                        ChatServer.sessionLock.writeLock().unlock();
+                    }
+                }
+
                 client.setAuthenticating(true);
                 out.write("REAUTHENTICATE\n");
                 out.flush();
