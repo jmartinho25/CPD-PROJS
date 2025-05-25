@@ -13,6 +13,13 @@ public class AuthToken {
         this.tokenValue = generateTokenValue();
     }
 
+    // New constructor for loading tokens from file
+    public AuthToken(String username, String tokenValue, long expirationTime) {
+        this.username = username;
+        this.tokenValue = tokenValue;
+        this.expirationTime = expirationTime;
+    }
+
     /// Generate a secure random token
     private String generateTokenValue() {
         SecureRandom random = new SecureRandom();

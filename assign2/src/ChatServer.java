@@ -37,6 +37,33 @@ public class ChatServer {
     public static void main(String[] args) {
         System.out.println("🟢 Chat server running on port " + PORT);
 
+        sessionLock.writeLock().lock();
+        try {
+            Map<String, AuthToken> validTokens = tokenManager.getValidAuthTokens();
+            int recreatedSessionCount = 0;
+            for (AuthToken authToken : validTokens.values()) {
+                if (!userSessions.containsKey(authToken.getUsername())) {
+                    UserSession session = new UserSession(authToken.getUsername(), authToken.getTokenValue());
+                    userSessions.put(authToken.getUsername(), session);
+                    recreatedSessionCount++;
+                }
+            }
+            if (recreatedSessionCount > 0) {
+                System.out.println("✅ Recreated " + recreatedSessionCount + " user sessions from loaded valid tokens.");
+            } else if (!validTokens.isEmpty()) {
+                System.out.println("ℹ️ Valid tokens were loaded, but corresponding user sessions already existed or were not recreated.");
+            } else {
+                System.out.println("ℹ️ No valid tokens found to recreate user sessions.");
+            }
+        } finally {
+            sessionLock.writeLock().unlock();
+        }
+
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            System.out.println("🛑 Server shutting down, saving state...");
+            tokenManager.saveTokens();
+            System.out.println("✅ Tokens saved successfully");
+        }));
 
         try {
             // Get SSL context for the server
